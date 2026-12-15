@@ -1,33 +1,8 @@
 {
  "format": "datnt-frames",
  "v": 1,
- "updated": 1797341968056,
+ "updated": 1797342931432,
  "frames": [
-  {
-   "id": "khung-betrimex-50nam-goc-vuong",
-   "name": "Khung_BETRIMEX_50nam_goc_vuong",
-   "cat": "doanhnghiep",
-   "size": "landscape",
-   "shots": 1,
-   "w": 2576,
-   "h": 1449,
-   "paper": "landscape",
-   "slots": [
-    {
-     "x": 47,
-     "y": 111,
-     "w": 2483,
-     "h": 1294,
-     "shot": 0
-    }
-   ],
-   "file": "frames/khung-betrimex-50nam-goc-vuong/frame.png",
-   "preview": "frames/khung-betrimex-50nam-goc-vuong/preview.jpg",
-   "sha256": "2d99c8806b1c7b64d53967706a7cb2d2f06aabe94908f581ac0f537a1a74648d",
-   "bytes": 1229978,
-   "added": 1797341968055,
-   "ver": 1
-  },
   {
    "id": "trung-thu-ram-thang-tam",
    "name": "Trung thu rằm tháng Tám",
