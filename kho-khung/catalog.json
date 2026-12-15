@@ -1,0 +1,230 @@
+{
+ "format": "datnt-frames",
+ "v": 1,
+ "updated": 1797341968056,
+ "frames": [
+  {
+   "id": "khung-betrimex-50nam-goc-vuong",
+   "name": "Khung_BETRIMEX_50nam_goc_vuong",
+   "cat": "doanhnghiep",
+   "size": "landscape",
+   "shots": 1,
+   "w": 2576,
+   "h": 1449,
+   "paper": "landscape",
+   "slots": [
+    {
+     "x": 47,
+     "y": 111,
+     "w": 2483,
+     "h": 1294,
+     "shot": 0
+    }
+   ],
+   "file": "frames/khung-betrimex-50nam-goc-vuong/frame.png",
+   "preview": "frames/khung-betrimex-50nam-goc-vuong/preview.jpg",
+   "sha256": "2d99c8806b1c7b64d53967706a7cb2d2f06aabe94908f581ac0f537a1a74648d",
+   "bytes": 1229978,
+   "added": 1797341968055,
+   "ver": 1
+  },
+  {
+   "id": "trung-thu-ram-thang-tam",
+   "name": "Trung thu rằm tháng Tám",
+   "cat": "le",
+   "size": "strip",
+   "shots": 4,
+   "w": 1200,
+   "h": 1800,
+   "paper": "strip",
+   "slots": [
+    {
+     "x": 57,
+     "y": 57,
+     "w": 486,
+     "h": 311,
+     "shot": 0
+    },
+    {
+     "x": 57,
+     "y": 402,
+     "w": 486,
+     "h": 311,
+     "shot": 1
+    },
+    {
+     "x": 57,
+     "y": 748,
+     "w": 486,
+     "h": 308,
+     "shot": 2
+    },
+    {
+     "x": 57,
+     "y": 1092,
+     "w": 486,
+     "h": 311,
+     "shot": 3
+    },
+    {
+     "x": 656,
+     "y": 57,
+     "w": 486,
+     "h": 311,
+     "shot": 0
+    },
+    {
+     "x": 656,
+     "y": 402,
+     "w": 486,
+     "h": 311,
+     "shot": 1
+    },
+    {
+     "x": 656,
+     "y": 748,
+     "w": 486,
+     "h": 308,
+     "shot": 2
+    },
+    {
+     "x": 656,
+     "y": 1092,
+     "w": 486,
+     "h": 311,
+     "shot": 3
+    }
+   ],
+   "file": "frames/trung-thu-ram-thang-tam/frame.png",
+   "preview": "frames/trung-thu-ram-thang-tam/preview.jpg",
+   "sha256": "b23ce5c69682256480571084e3f750b656f6c18c6947d3d255abf58d92a01020",
+   "bytes": 194233,
+   "added": 1797341590696,
+   "ver": 1
+  },
+  {
+   "id": "mua-tot-nghiep",
+   "name": "Mùa tốt nghiệp",
+   "cat": "vui",
+   "size": "landscape",
+   "shots": 2,
+   "w": 1800,
+   "h": 1200,
+   "paper": "landscape",
+   "slots": [
+    {
+     "x": 75,
+     "y": 75,
+     "w": 799,
+     "h": 819,
+     "shot": 0
+    },
+    {
+     "x": 926,
+     "y": 75,
+     "w": 799,
+     "h": 819,
+     "shot": 1
+    }
+   ],
+   "file": "frames/mua-tot-nghiep/frame.png",
+   "preview": "frames/mua-tot-nghiep/preview.jpg",
+   "sha256": "3ac25e2a38b34bc789a1ae05ebd8cc7b5a900e65b68805b965e3c9cb28eb810f",
+   "bytes": 81518,
+   "added": 1797341590659,
+   "ver": 1
+  },
+  {
+   "id": "khai-truong-hong-phat",
+   "name": "Khai trương hồng phát",
+   "cat": "doanhnghiep",
+   "size": "portrait",
+   "shots": 2,
+   "w": 1200,
+   "h": 1800,
+   "paper": "portrait",
+   "slots": [
+    {
+     "x": 73,
+     "y": 73,
+     "w": 1053,
+     "h": 637,
+     "shot": 0
+    },
+    {
+     "x": 73,
+     "y": 773,
+     "w": 1053,
+     "h": 637,
+     "shot": 1
+    }
+   ],
+   "file": "frames/khai-truong-hong-phat/frame.png",
+   "preview": "frames/khai-truong-hong-phat/preview.jpg",
+   "sha256": "2a27b9709bf9011a8f5b238d57d012038b1ce48608354dd29b3a4617f2f4dc5a",
+   "bytes": 604887,
+   "added": 1797341590619,
+   "ver": 1
+  },
+  {
+   "id": "hanh-phuc-do-son",
+   "name": "Hạnh phúc đỏ son",
+   "cat": "cuoi",
+   "size": "strip",
+   "shots": 3,
+   "w": 1200,
+   "h": 1800,
+   "paper": "strip",
+   "slots": [
+    {
+     "x": 66,
+     "y": 87,
+     "w": 466,
+     "h": 394,
+     "shot": 0
+    },
+    {
+     "x": 66,
+     "y": 528,
+     "w": 466,
+     "h": 394,
+     "shot": 1
+    },
+    {
+     "x": 66,
+     "y": 966,
+     "w": 466,
+     "h": 394,
+     "shot": 2
+    },
+    {
+     "x": 667,
+     "y": 87,
+     "w": 466,
+     "h": 394,
+     "shot": 0
+    },
+    {
+     "x": 667,
+     "y": 528,
+     "w": 466,
+     "h": 394,
+     "shot": 1
+    },
+    {
+     "x": 667,
+     "y": 966,
+     "w": 466,
+     "h": 394,
+     "shot": 2
+    }
+   ],
+   "file": "frames/hanh-phuc-do-son/frame.png",
+   "preview": "frames/hanh-phuc-do-son/preview.jpg",
+   "sha256": "c0a2eefdc1f41ed006332a82623ac8776e151188be4543ce6cca108c52caf873",
+   "bytes": 508505,
+   "added": 1797341590160,
+   "ver": 1
+  }
+ ]
+}
