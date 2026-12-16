@@ -1,7 +1,7 @@
 'use strict';
-// Album sự kiện: đọc danh sách ảnh/video trong thư mục Google Drive công khai của sự kiện (API key chỉ đọc),
-// hiển thị lưới ảnh, xem lớn, tải về, tự cập nhật ảnh mới. Tham số nằm sau dấu # (không gửi lên máy chủ):
-//   f = mã thư mục Drive · t = tên sự kiện · d = ngày (tuỳ chọn) · c = màu nhấn (hex, bỏ #) · b = đơn vị chụp · p = mở sẵn 1 ảnh
+// Album sự kiện (v2): đọc ảnh/video trong thư mục Google Drive công khai của sự kiện (API key chỉ đọc).
+// Tham số sau dấu # (không gửi lên máy chủ):
+//   f = mã thư mục Drive · t = tên sự kiện · c = màu nhấn (hex) · b = đơn vị chụp · m = mở sẵn mục image|video · p = mở sẵn 1 ảnh/video
 (() => {
   const $ = id => document.getElementById(id);
   const CFG = window.ALBUM || {}, TEST = window.ALBUM_TEST || null;
@@ -9,25 +9,28 @@
   const P = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
   const folder = (P.f || '').replace(/[^\w-]/g, '');
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  let items = [], filter = 'all', seen = new Set(), lbIndex = -1, firstLoad = true, timer = 0;
+  const isVideo = f => /^video\//.test(f.mimeType);
+  let imgs = [], vids = [], kind = P.m === 'video' ? 'video' : 'image', seen = new Set(), firstLoad = true, timer = 0;
 
-  // ---------- Thương hiệu sự kiện ----------
+  // ---------- Thương hiệu ----------
   const title = (P.t || '').trim() || 'Album sự kiện';
-  document.title = title + ' · Album ảnh';
-  $('title').textContent = title;
-  if (/^[0-9a-f]{6}$/i.test(P.c || '')) {
-    document.documentElement.style.setProperty('--acc', '#' + P.c);
-    document.querySelector('meta[name=theme-color]').content = '#0B2233';
-  }
+  document.title = title + ' · Album';
+  $('title').textContent = title; $('tbTitle').textContent = title;
+  $('eyebrowTxt').textContent = P.m === 'video' ? 'Album video' : P.m === 'image' ? 'Album ảnh' : 'Album sự kiện';
+  if (/^[0-9a-f]{6}$/i.test(P.c || '')) document.documentElement.style.setProperty('--acc', '#' + P.c);
   if (P.b) { $('by').hidden = false; $('by').innerHTML = 'Chụp bởi <b>' + esc(P.b) + '</b>'; }
   if (folder) { $('ctaAll').hidden = false; $('ctaAll').href = 'https://drive.google.com/drive/folders/' + folder; }
 
-  // ---------- Địa chỉ ảnh ----------
+  // ---------- Địa chỉ ảnh: cỡ vừa màn hình (ảnh nhỏ có sẵn trước, ảnh nét thay sau) ----------
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const GRID_W = innerWidth < 720 ? Math.round(innerWidth / 2 * dpr / 100) * 100 || 400 : 600;
+  const FULL_W = Math.min(2048, Math.ceil(Math.max(innerWidth, innerHeight) * dpr / 200) * 200);
   const thumb = (f, w) => TEST ? TEST.thumb(f, w) : `https://lh3.googleusercontent.com/d/${f.id}=w${w}`;
   const download = f => TEST ? TEST.full(f) : `https://drive.usercontent.google.com/download?id=${f.id}&export=download`;
-  const isVideo = f => /^video\//.test(f.mimeType);
-  const ratio = f => { const m = f.imageMediaMetadata || f.videoMediaMetadata; return m && m.width && m.height ? m.width / m.height : (isVideo(f) ? 16 / 10 : 2 / 3); };
-  const dur = f => { const ms = +(f.videoMediaMetadata?.durationMillis || 0); if (!ms) return 'Video'; const s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  const ratio = f => { const m = f.imageMediaMetadata || f.videoMediaMetadata; return m && m.width && m.height ? m.width / m.height : 2 / 3; };
+  const dur = f => { const ms = +(f.videoMediaMetadata?.durationMillis || 0); if (!ms) return ''; const s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  const loaded = new Set();   // ảnh đã tải xong (để hiện ngay khi xem lớn)
+  const preload = url => { if (loaded.has(url)) return; const i = new Image(); i.decoding = 'async'; i.onload = () => loaded.add(url); i.src = url; };
 
   // ---------- Đọc danh sách từ Drive ----------
   async function fetchList() {
@@ -47,116 +50,177 @@
     return out;
   }
 
-  // ---------- Lưới ảnh ----------
-  const shown = () => items.filter(f => filter === 'all' || (filter === 'video') === isVideo(f));
-  function tile(f, fresh) {
+  // ---------- Thẻ ảnh / video ----------
+  const list = () => kind === 'video' ? vids : imgs;
+  function imgTile(f, fresh) {
     const el = document.createElement('a');
-    el.className = 'tile'; el.href = '#p=' + f.id; el.dataset.id = f.id;
-    el.style.aspectRatio = ratio(f);
-    el.innerHTML = `<span class="ph"></span><img alt="" loading="lazy" decoding="async">${isVideo(f) ? `<span class="vid"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>${dur(f)}</span>` : ''}${fresh ? '<span class="new">MỚI</span>' : ''}`;
-    const img = el.querySelector('img');
-    img.onload = () => { img.classList.add('ok'); el.querySelector('.ph')?.remove(); el.style.aspectRatio = ''; };
-    img.onerror = () => { if (!img.dataset.retry) { img.dataset.retry = 1; setTimeout(() => { img.src = thumb(f, 640) + '&r=1'; }, 1500); } };
-    img.src = thumb(f, 640);
-    el.onclick = e => { e.preventDefault(); openLb(shown().findIndex(x => x.id === f.id)); };
+    el.className = 'tile'; el.href = '#p=' + f.id; el.dataset.id = f.id; el.style.aspectRatio = ratio(f);
+    el.innerHTML = `<span class="sk"></span><img alt="" loading="lazy" decoding="async"><span class="hov"><span><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></span></span>${fresh ? '<span class="new">MỚI</span>' : ''}`;
+    const img = el.querySelector('img'), src = thumb(f, GRID_W);
+    img.onload = () => { img.classList.add('ok'); loaded.add(src); el.querySelector('.sk')?.remove(); el.style.aspectRatio = ''; };
+    img.onerror = () => { if (!img.dataset.retry) { img.dataset.retry = 1; setTimeout(() => { img.src = src + '-rw'; }, 1500); } };
+    img.src = src;
+    el.onclick = e => { e.preventDefault(); openLb(imgs.findIndex(x => x.id === f.id)); };
     return el;
   }
-  function renderGrid() {
-    const g = $('grid'), list = shown();
+  function vidCard(f, fresh, n) {
+    const el = document.createElement('a');
+    el.className = 'vcard'; el.href = '#p=' + f.id; el.dataset.id = f.id;
+    el.innerHTML = `<div class="vthumb"><span class="sk"></span><img alt="" loading="lazy" decoding="async"></div><span class="play"><svg viewBox="0 0 24 24"><path d="M7 4.5v15L19.5 12z"/></svg></span><div class="vmeta"><b>Video ${n}</b>${dur(f) ? `<span>${dur(f)}</span>` : ''}</div>${fresh ? '<span class="new">MỚI</span>' : ''}`;
+    const img = el.querySelector('img'), src = thumb(f, 800);
+    img.onload = () => { img.classList.add('ok'); el.querySelector('.sk')?.remove(); };
+    img.src = src;
+    el.onclick = e => { e.preventDefault(); openLb(vids.findIndex(x => x.id === f.id)); };
+    return el;
+  }
+  function render() {
+    for (const b of $('tabs').children) { b.classList.toggle('on', b.dataset.k === kind); }
+    $('secImg').hidden = kind !== 'image'; $('secVid').hidden = kind !== 'video';
+    const g = kind === 'image' ? $('grid') : $('vgrid'), L = list();
     g.textContent = ''; const frag = document.createDocumentFragment();
-    for (const f of list) frag.appendChild(tile(f, false));
+    L.forEach((f, i) => frag.appendChild(kind === 'image' ? imgTile(f, false) : vidCard(f, false, L.length - i)));
     g.appendChild(frag);
+    const none = !imgs.length && !vids.length;
+    $('state').innerHTML = L.length ? '' : none
+      ? '<div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.6"/><path d="m4 17 5-5 4 4 2.5-2.5L20 17"/></svg></div><h3>Album đang chờ những khoảnh khắc đầu tiên</h3>Ảnh sẽ tự xuất hiện ngay khi được chụp — giữ trang này mở nhé.'
+      : kind === 'video' ? '<h3>Chưa có video</h3>Video từ booth sẽ hiện ở đây.' : '<h3>Chưa có ảnh</h3>Ảnh từ booth sẽ hiện ở đây.';
     counts();
-    $('state').innerHTML = list.length ? '' : items.length ? '<h3>Chưa có mục nào ở đây</h3>' : '<h3>Album đang chờ những khoảnh khắc đầu tiên</h3>Ảnh sẽ tự xuất hiện ngay khi được chụp — giữ trang này mở nhé.';
   }
   function counts() {
-    const nv = items.filter(isVideo).length;
-    $('nAll').textContent = items.length; $('nImg').textContent = items.length - nv; $('nVid').textContent = nv;
-    $('tabs').querySelector('[data-f="video"]').hidden = !nv;
-    const first = items[items.length - 1], d = P.d || (first ? new Date(first.createdTime).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
-    $('meta').innerHTML = (d ? esc(d) + ' · ' : '') + `<b>${items.length - nv}</b> ảnh` + (nv ? ` · <b>${nv}</b> video` : '');
+    $('nImg').textContent = imgs.length; $('nVid').textContent = vids.length;
+    $('tabs').querySelector('[data-k="image"]').classList.toggle('empty', !imgs.length);
+    $('tabs').querySelector('[data-k="video"]').classList.toggle('empty', !vids.length);
+    const all = [...imgs, ...vids], first = all.reduce((a, f) => !a || f.createdTime < a.createdTime ? f : a, null);
+    const d = first ? new Date(first.createdTime).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+    const parts = [d && esc(d), `<b>${imgs.length}</b> ảnh`, vids.length && `<b>${vids.length}</b> video`].filter(Boolean);
+    $('meta').innerHTML = parts.join('<span class="dot"></span>');
+    $('tbCount').textContent = kind === 'video' ? vids.length + ' video' : imgs.length + ' ảnh';
   }
   function hero() {
-    const f = items.find(x => !isVideo(x)) || items[0]; if (!f) return;
-    const bg = $('heroBg'), url = thumb(f, 1400), im = new Image();
-    im.onload = () => { bg.style.backgroundImage = `url("${url}")`; bg.classList.add('on'); }; im.src = url;
+    const pool = imgs.length ? imgs : vids; if (!pool.length) return;
+    const url = thumb(pool[0], 1200), im = new Image();
+    im.onload = () => { $('heroBg').style.backgroundImage = `url("${url}")`; $('heroBg').classList.add('on'); }; im.src = url;
+    if (imgs.length >= 3 && !$('stack').childElementCount) {
+      const pick = [imgs[Math.min(2, imgs.length - 1)], imgs[1], imgs[0]];
+      $('stack').innerHTML = pick.map(f => `<div class="ph"><img alt="" src="${thumb(f, 400)}"></div>`).join('');
+    }
   }
 
   // ---------- Tải & tự cập nhật ----------
   async function load() {
     try {
-      const list = await fetchList();
+      const all = await fetchList();
+      const nImgs = all.filter(f => !isVideo(f)), nVids = all.filter(isVideo);
       if (firstLoad) {
-        items = list; list.forEach(f => seen.add(f.id)); firstLoad = false;
-        renderGrid(); hero();
-        if (P.p) { const i = shown().findIndex(f => f.id === P.p); if (i >= 0) openLb(i); }
+        imgs = nImgs; vids = nVids; all.forEach(f => seen.add(f.id)); firstLoad = false;
+        if (!P.m && !imgs.length && vids.length) kind = 'video';
+        render(); hero();
+        if (P.p) { const iv = vids.findIndex(f => f.id === P.p), ii = imgs.findIndex(f => f.id === P.p); if (iv >= 0) { kind = 'video'; render(); openLb(iv); } else if (ii >= 0) { kind = 'image'; render(); openLb(ii); } }
       } else {
-        const fresh = list.filter(f => !seen.has(f.id));
+        const fresh = all.filter(f => !seen.has(f.id));
         if (fresh.length) {
-          fresh.forEach(f => seen.add(f.id)); items = [...fresh, ...items.filter(x => list.some(y => y.id === x.id))];
-          const g = $('grid'); for (const f of [...fresh].reverse()) if (filter === 'all' || (filter === 'video') === isVideo(f)) g.prepend(tile(f, true));
-          counts(); $('state').innerHTML = '';
-          if (window.scrollY > $('grid').offsetTop + 200) { $('fresh').hidden = false; $('fresh').textContent = `${fresh.length} ảnh mới`; }
+          fresh.forEach(f => seen.add(f.id));
+          imgs = nImgs; vids = nVids;
+          const mine = fresh.filter(f => isVideo(f) === (kind === 'video'));
+          if (mine.length && $('lb').hidden) {
+            const g = kind === 'image' ? $('grid') : $('vgrid'), L = list();
+            for (const f of [...mine].reverse()) g.prepend(kind === 'image' ? imgTile(f, true) : vidCard(f, true, L.length - L.indexOf(f)));
+            $('state').innerHTML = '';
+            if (window.scrollY > $('content').offsetTop + 200) { $('fresh').hidden = false; $('fresh').textContent = `${mine.length} ${kind === 'video' ? 'video' : 'ảnh'} mới`; }
+          }
+          counts(); hero();
         }
       }
       $('live').hidden = false;
     } catch (e) {
-      if (!firstLoad) return;   // lỗi mạng khi tự cập nhật: thử lại lần sau
+      if (!firstLoad) return;
       $('live').hidden = true;
-      const drive = folder ? `<a class="btn" href="https://drive.google.com/drive/folders/${folder}" target="_blank" rel="noopener">Mở thư mục ảnh trên Google Drive</a>` : '';
+      const drive = folder ? `<a class="btn dark" href="https://drive.google.com/drive/folders/${folder}" target="_blank" rel="noopener">Mở thư mục trên Google Drive</a>` : '';
       $('state').innerHTML = !folder ? '<h3>Liên kết album chưa đúng</h3>Hãy quét lại mã QR tại sự kiện.'
         : e.code === 'nokey' || e.code === 403 || e.code === 404 ? '<h3>Album đang được chuẩn bị</h3>Bạn vẫn xem và tải ảnh được trên Google Drive.<br>' + drive
-        : '<h3>Chưa tải được album</h3>Kiểm tra kết nối mạng rồi thử lại.<br><button class="btn" onclick="location.reload()">Thử lại</button>';
+        : '<h3>Chưa tải được album</h3>Kiểm tra kết nối mạng rồi thử lại.<br><button class="btn dark" onclick="location.reload()">Thử lại</button>';
     }
   }
   function schedule() { clearTimeout(timer); timer = setTimeout(async () => { if (!document.hidden && !firstLoad) await load(); schedule(); }, CFG.refresh || 20000); }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !firstLoad) load(); });
-  $('fresh').onclick = () => { $('fresh').hidden = true; $('grid').scrollIntoView({ behavior: 'smooth' }); };
-  addEventListener('scroll', () => { if (window.scrollY < $('grid').offsetTop) $('fresh').hidden = true; }, { passive: true });
+  $('fresh').onclick = () => { $('fresh').hidden = true; $('content').scrollIntoView({ behavior: 'smooth' }); };
+  addEventListener('scroll', () => {
+    const past = window.scrollY > $('hero').offsetHeight - 60;
+    $('topbar').classList.toggle('on', past); document.body.classList.toggle('scrolled', past);
+    if (window.scrollY < $('content').offsetTop) $('fresh').hidden = true;
+  }, { passive: true });
+  for (const b of $('tabs').children) b.onclick = () => { if (kind === b.dataset.k) return; kind = b.dataset.k; render(); if (window.scrollY > $('content').offsetTop) window.scrollTo({ top: $('bar').offsetTop, behavior: 'smooth' }); };
 
-  // ---------- Lọc ----------
-  for (const b of $('tabs').children) b.onclick = () => { filter = b.dataset.f; for (const x of $('tabs').children) x.classList.toggle('on', x === b); renderGrid(); };
-
-  // ---------- Xem lớn ----------
-  function openLb(i) {
-    const list = shown(); if (i < 0 || i >= list.length) return;
-    lbIndex = i; const f = list[i];
-    $('lb').hidden = false; document.body.style.overflow = 'hidden';
-    $('lbCount').textContent = `${i + 1} / ${list.length}`;
-    const m = $('lbMedia');
-    if (isVideo(f) && !TEST) m.innerHTML = `<iframe src="https://drive.google.com/file/d/${f.id}/preview" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
-    else {
-      m.innerHTML = `<img class="loading" alt="" src="${thumb(f, 640)}">`;
-      const big = new Image(); big.onload = () => { const im = m.querySelector('img'); if (im && lbIndex === i) { im.src = big.src; im.classList.remove('loading'); } }; big.src = thumb(f, 2000);
-      [list[i + 1], list[i - 1]].forEach(n => { if (n && !isVideo(n)) new Image().src = thumb(n, 2000); });   // tải trước ảnh kế bên
+  // ---------- Xem lớn: 3 khung (trước / hiện tại / sau), vuốt theo ngón tay ----------
+  let idx = -1, L = [];
+  function slideHtml(f, active) {
+    if (!f) return '<div class="slide"></div>';
+    if (isVideo(f)) return `<div class="slide" data-id="${f.id}">${active ? `<video controls playsinline autoplay preload="auto" poster="${thumb(f, 1200)}" src="${download(f)}"></video>` : `<img alt="" src="${thumb(f, 800)}">`}</div>`;
+    const lo = thumb(f, GRID_W), hi = thumb(f, FULL_W), hiReady = loaded.has(hi);
+    return `<div class="slide" data-id="${f.id}"><img class="${hiReady ? '' : 'lo'}" alt="" src="${hiReady ? hi : lo}">${hiReady ? '' : `<img class="hi" alt="" data-src="${hi}"><span class="ldr"></span>`}</div>`;
+  }
+  function wire(slide) {
+    const hi = slide?.querySelector('img.hi'); if (hi) {
+      hi.onload = () => { hi.classList.add('ok'); loaded.add(hi.src); slide.querySelector('.ldr')?.remove(); setTimeout(() => { const lo = slide.querySelector('img.lo'); if (lo) lo.remove(); hi.classList.remove('hi', 'ok'); }, 260); };
+      hi.src = hi.dataset.src;
     }
-    $('lbDown').href = download(f); $('lbDown').lastChild.textContent = isVideo(f) ? 'Tải video' : 'Tải ảnh';
-    $('lbPrev').style.visibility = i > 0 ? '' : 'hidden'; $('lbNext').style.visibility = i < list.length - 1 ? '' : 'hidden';
-    history.replaceState(null, '', '#' + new URLSearchParams({ ...P, p: f.id }).toString());
+    const v = slide?.querySelector('video');
+    if (v) v.onerror = () => { const id = slide.dataset.id; slide.innerHTML = `<iframe src="https://drive.google.com/file/d/${id}/preview" allow="autoplay; fullscreen" allowfullscreen></iframe>`; };
   }
+  function show(i) {
+    idx = i; const f = L[i];
+    const t = $('lbTrack'); t.classList.remove('anim'); t.style.transform = 'translateX(-100%)';
+    t.innerHTML = slideHtml(L[i - 1], false) + slideHtml(f, true) + slideHtml(L[i + 1], false);
+    wire(t.children[1]);
+    $('lbCount').textContent = `${i + 1} / ${L.length}`;
+    $('lbDown').href = download(f); $('lbDownTxt').textContent = isVideo(f) ? 'Tải video' : 'Tải ảnh';
+    $('lbPrev').style.visibility = i > 0 ? '' : 'hidden'; $('lbNext').style.visibility = i < L.length - 1 ? '' : 'hidden';
+    // tải trước ảnh nét 2 tấm mỗi bên → vuốt qua là hiện ngay
+    [i + 1, i - 1, i + 2, i - 2].forEach(k => { const n = L[k]; if (n && !isVideo(n)) preload(thumb(n, FULL_W)); });
+    history.replaceState(null, '', '#' + new URLSearchParams({ ...P, m: kind, p: f.id }).toString());
+  }
+  function openLb(i) {
+    L = list(); if (i < 0 || i >= L.length) return;
+    $('lb').hidden = false; document.body.style.overflow = 'hidden'; show(i);
+  }
+  function go(dir) {
+    const n = idx + dir; if (n < 0 || n >= L.length) { snap(); return; }
+    const t = $('lbTrack'); t.querySelector('video')?.pause();
+    t.classList.add('anim'); t.style.transform = `translateX(${dir > 0 ? -200 : 0}%)`;
+    setTimeout(() => show(n), 300);
+  }
+  function snap() { const t = $('lbTrack'); t.classList.add('anim'); t.style.transform = 'translateX(-100%)'; }
   function closeLb() {
-    $('lb').hidden = true; $('lbMedia').innerHTML = ''; document.body.style.overflow = ''; lbIndex = -1;
-    const q = { ...P }; delete q.p; history.replaceState(null, '', '#' + new URLSearchParams(q).toString());
+    $('lb').hidden = true; $('lbTrack').innerHTML = ''; document.body.style.overflow = ''; idx = -1;
+    const q = { ...P, m: kind }; delete q.p; history.replaceState(null, '', '#' + new URLSearchParams(q).toString());
   }
-  $('lbClose').onclick = closeLb;
-  $('lbPrev').onclick = () => openLb(lbIndex - 1);
-  $('lbNext').onclick = () => openLb(lbIndex + 1);
-  $('lbStage').addEventListener('click', e => { if (e.target === $('lbStage') || e.target === $('lbMedia')) closeLb(); });
-  addEventListener('keydown', e => { if ($('lb').hidden) return; if (e.key === 'Escape') closeLb(); if (e.key === 'ArrowLeft') openLb(lbIndex - 1); if (e.key === 'ArrowRight') openLb(lbIndex + 1); });
-  let tx = 0, ty = 0;
-  $('lbStage').addEventListener('touchstart', e => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, { passive: true });
-  $('lbStage').addEventListener('touchend', e => {
-    const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) openLb(lbIndex + (dx < 0 ? 1 : -1));
-    else if (dy > 90 && Math.abs(dy) > Math.abs(dx)) closeLb();
+  $('lbClose').onclick = closeLb; $('lbPrev').onclick = () => go(-1); $('lbNext').onclick = () => go(1);
+  $('lbStage').addEventListener('click', e => { if (e.target.classList.contains('slide')) closeLb(); });
+  addEventListener('keydown', e => { if ($('lb').hidden) return; if (e.key === 'Escape') closeLb(); if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); });
+  // Vuốt: khung đi theo ngón tay
+  let sx = 0, sy = 0, dx = 0, drag = false, axis = '';
+  const st = $('lbStage');
+  st.addEventListener('touchstart', e => { if (e.target.closest('video')) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; dx = 0; drag = true; axis = ''; $('lbTrack').classList.remove('anim'); }, { passive: true });
+  st.addEventListener('touchmove', e => {
+    if (!drag) return; const x = e.touches[0].clientX - sx, y = e.touches[0].clientY - sy;
+    if (!axis) axis = Math.abs(x) > Math.abs(y) ? 'x' : 'y';
+    if (axis === 'x') { dx = x; $('lbTrack').style.transform = `translateX(calc(-100% + ${dx}px))`; }
+  }, { passive: true });
+  st.addEventListener('touchend', e => {
+    if (!drag) return; drag = false;
+    const y = e.changedTouches[0].clientY - sy;
+    if (axis === 'x' && Math.abs(dx) > Math.min(90, innerWidth * .18)) go(dx < 0 ? 1 : -1);
+    else if (axis === 'y' && y > 110) closeLb();
+    else snap();
   }, { passive: true });
   $('lbShare').onclick = async () => {
     const url = location.href;
-    try { if (navigator.share) await navigator.share({ title, text: 'Ảnh từ ' + title, url }); else { await navigator.clipboard.writeText(url); toast('Đã sao chép liên kết ảnh'); } } catch { }
+    try { if (navigator.share) await navigator.share({ title, text: 'Từ album ' + title, url }); else { await navigator.clipboard.writeText(url); toast('Đã sao chép liên kết'); } } catch { }
   };
   let tt; function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, 2600); }
 
   // ---------- Bắt đầu ----------
+  render();
   if (!folder) { load(); return; }
   $('state').innerHTML = '<div class="spin"></div>Đang mở album…';
   load().then(schedule);
