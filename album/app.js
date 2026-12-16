@@ -10,13 +10,17 @@
   const folder = (P.f || '').replace(/[^\w-]/g, '');
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const isVideo = f => /^video\//.test(f.mimeType);
-  let imgs = [], vids = [], kind = P.m === 'video' ? 'video' : 'image', seen = new Set(), firstLoad = true, timer = 0;
+  // m=image → album chỉ ảnh; m=video → album chỉ video; không có m → cả hai mục
+  const ONLY = P.m === 'image' || P.m === 'video' ? P.m : '';
+  let imgs = [], vids = [], kind = ONLY || 'image', seen = new Set(), firstLoad = true, timer = 0;
+  if (ONLY) document.body.classList.add('only');
 
   // ---------- Thương hiệu ----------
   const title = (P.t || '').trim() || 'Album sự kiện';
   document.title = title + ' · Album';
   $('title').textContent = title; $('tbTitle').textContent = title;
   $('eyebrowTxt').textContent = P.m === 'video' ? 'Album video' : P.m === 'image' ? 'Album ảnh' : 'Album sự kiện';
+  if (P.m === 'video') { $('ctaView').textContent = 'Xem video'; }
   if (/^[0-9a-f]{6}$/i.test(P.c || '')) document.documentElement.style.setProperty('--acc', '#' + P.c);
   if (P.b) { $('by').hidden = false; $('by').innerHTML = 'Chụp bởi <b>' + esc(P.b) + '</b>'; }
   if (folder) { $('ctaAll').hidden = false; $('ctaAll').href = 'https://drive.google.com/drive/folders/' + folder; }
@@ -90,18 +94,18 @@
     $('nImg').textContent = imgs.length; $('nVid').textContent = vids.length;
     $('tabs').querySelector('[data-k="image"]').classList.toggle('empty', !imgs.length);
     $('tabs').querySelector('[data-k="video"]').classList.toggle('empty', !vids.length);
-    const all = [...imgs, ...vids], first = all.reduce((a, f) => !a || f.createdTime < a.createdTime ? f : a, null);
+    const all = ONLY === 'video' ? vids : ONLY === 'image' ? imgs : [...imgs, ...vids], first = all.reduce((a, f) => !a || f.createdTime < a.createdTime ? f : a, null);
     const d = first ? new Date(first.createdTime).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
-    const parts = [d && esc(d), `<b>${imgs.length}</b> ảnh`, vids.length && `<b>${vids.length}</b> video`].filter(Boolean);
+    const parts = [d && esc(d), ONLY !== 'video' && `<b>${imgs.length}</b> ảnh`, ONLY !== 'image' && (vids.length || ONLY) && `<b>${vids.length}</b> video`].filter(Boolean);
     $('meta').innerHTML = parts.join('<span class="dot"></span>');
     $('tbCount').textContent = kind === 'video' ? vids.length + ' video' : imgs.length + ' ảnh';
   }
   function hero() {
-    const pool = imgs.length ? imgs : vids; if (!pool.length) return;
+    const pool = ONLY === 'video' ? vids : ONLY === 'image' ? imgs : imgs.length ? imgs : vids; if (!pool.length) return;
     const url = thumb(pool[0], 1200), im = new Image();
     im.onload = () => { $('heroBg').style.backgroundImage = `url("${url}")`; $('heroBg').classList.add('on'); }; im.src = url;
-    if (imgs.length >= 3 && !$('stack').childElementCount) {
-      const pick = [imgs[Math.min(2, imgs.length - 1)], imgs[1], imgs[0]];
+    if (pool.length >= 3 && !$('stack').childElementCount) {
+      const pick = [pool[2], pool[1], pool[0]];
       $('stack').innerHTML = pick.map(f => `<div class="ph"><img alt="" src="${thumb(f, 400)}"></div>`).join('');
     }
   }
@@ -113,9 +117,9 @@
       const nImgs = all.filter(f => !isVideo(f)), nVids = all.filter(isVideo);
       if (firstLoad) {
         imgs = nImgs; vids = nVids; all.forEach(f => seen.add(f.id)); firstLoad = false;
-        if (!P.m && !imgs.length && vids.length) kind = 'video';
+        if (!ONLY && !imgs.length && vids.length) kind = 'video';
         render(); hero();
-        if (P.p) { const iv = vids.findIndex(f => f.id === P.p), ii = imgs.findIndex(f => f.id === P.p); if (iv >= 0) { kind = 'video'; render(); openLb(iv); } else if (ii >= 0) { kind = 'image'; render(); openLb(ii); } }
+        if (P.p) { const iv = ONLY === 'image' ? -1 : vids.findIndex(f => f.id === P.p), ii = ONLY === 'video' ? -1 : imgs.findIndex(f => f.id === P.p); if (iv >= 0) { kind = 'video'; render(); openLb(iv); } else if (ii >= 0) { kind = 'image'; render(); openLb(ii); } }
       } else {
         const fresh = all.filter(f => !seen.has(f.id));
         if (fresh.length) {
@@ -177,8 +181,22 @@
     $('lbPrev').style.visibility = i > 0 ? '' : 'hidden'; $('lbNext').style.visibility = i < L.length - 1 ? '' : 'hidden';
     // tải trước ảnh nét 2 tấm mỗi bên → vuốt qua là hiện ngay
     [i + 1, i - 1, i + 2, i - 2].forEach(k => { const n = L[k]; if (n && !isVideo(n)) preload(thumb(n, FULL_W)); });
-    history.replaceState(null, '', '#' + new URLSearchParams({ ...P, m: kind, p: f.id }).toString());
+    history.replaceState(null, '', '#' + new URLSearchParams({ ...P, p: f.id }).toString());
+    prepFile(f);
   }
+  // ---------- Chia sẻ file thật (iPhone/iPad/Mac: có AirDrop, Lưu ảnh) ----------
+  const APPLE = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+  const canFiles = !!(navigator.canShare && window.File && navigator.canShare({ files: [new File([''], 'a.jpg', { type: 'image/jpeg' })] }));
+  $('lbShareTxt').textContent = canFiles && APPLE ? 'AirDrop / Chia sẻ' : 'Chia sẻ';
+  const files = new Map();   // id → File (đã tải sẵn để bấm là chia sẻ ngay)
+  const fileName = f => (title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Album') + ' - ' + (f.name || f.id).replace(/\.[^.]+$/, '').slice(-24) + (isVideo(f) ? '.mp4' : '.jpg');
+  async function getFile(f) {
+    if (files.has(f.id)) return files.get(f.id);
+    const r = await fetch(download(f)); if (!r.ok) throw Error('tải lỗi');
+    const b = await r.blob(), file = new File([b], fileName(f), { type: b.type || (isVideo(f) ? 'video/mp4' : 'image/jpeg') });
+    files.set(f.id, file); if (files.size > 12) files.delete(files.keys().next().value); return file;
+  }
+  function prepFile(f) { if (canFiles && !isVideo(f)) getFile(f).catch(() => { }); }   // ảnh: tải sẵn; video: tải khi bấm
   function openLb(i) {
     L = list(); if (i < 0 || i >= L.length) return;
     $('lb').hidden = false; document.body.style.overflow = 'hidden'; show(i);
@@ -192,11 +210,11 @@
   function snap() { const t = $('lbTrack'); t.classList.add('anim'); t.style.transform = 'translateX(-100%)'; }
   function closeLb() {
     $('lb').hidden = true; $('lbTrack').innerHTML = ''; document.body.style.overflow = ''; idx = -1;
-    const q = { ...P, m: kind }; delete q.p; history.replaceState(null, '', '#' + new URLSearchParams(q).toString());
+    const q = { ...P }; delete q.p; history.replaceState(null, '', '#' + new URLSearchParams(q).toString());
   }
   $('lbClose').onclick = closeLb; $('lbPrev').onclick = () => go(-1); $('lbNext').onclick = () => go(1);
   $('lbStage').addEventListener('click', e => { if (e.target.classList.contains('slide')) closeLb(); });
-  addEventListener('keydown', e => { if ($('lb').hidden) return; if (e.key === 'Escape') closeLb(); if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); });
+  addEventListener('keydown', e => { if ($('lb').hidden) return; if (e.key === 'Escape') { if (!$('qrBox').hidden) { $('qrBox').hidden = true; return; } closeLb(); } if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); });
   // Vuốt: khung đi theo ngón tay
   let sx = 0, sy = 0, dx = 0, drag = false, axis = '';
   const st = $('lbStage');
@@ -214,9 +232,28 @@
     else snap();
   }, { passive: true });
   $('lbShare').onclick = async () => {
-    const url = location.href;
-    try { if (navigator.share) await navigator.share({ title, text: 'Từ album ' + title, url }); else { await navigator.clipboard.writeText(url); toast('Đã sao chép liên kết'); } } catch { }
+    const f = L[idx]; if (!f) return; const url = location.href;
+    if (canFiles) {
+      const ready = files.get(f.id);
+      if (ready) { try { await navigator.share({ files: [ready], title }); } catch (e) { if (e.name !== 'AbortError') shareLink(url); } return; }
+      toast(isVideo(f) ? 'Đang tải video… bấm lại khi xong' : 'Đang chuẩn bị ảnh… bấm lại sau giây lát');
+      getFile(f).then(() => toast('Sẵn sàng — bấm “' + $('lbShareTxt').textContent + '” để gửi')).catch(() => shareLink(url));
+      return;
+    }
+    shareLink(url);
   };
+  async function shareLink(url) { try { if (navigator.share) await navigator.share({ title, text: 'Từ album ' + title, url }); else { await navigator.clipboard.writeText(url); toast('Đã sao chép liên kết'); } } catch { } }
+  // ---------- QR của từng ảnh / video (người bên cạnh quét là mở đúng tấm đó) ----------
+  $('lbQr').onclick = () => {
+    const f = L[idx]; if (!f || !window.QRCode) return;
+    const u = location.origin + location.pathname + '#' + new URLSearchParams({ ...P, p: f.id }).toString();
+    window.QRCode.toDataURL(u, { margin: 1, width: 640, errorCorrectionLevel: 'M', color: { dark: '#0B2233', light: '#ffffff' } }, (e, png) => {
+      if (e) return toast('Chưa tạo được mã QR');
+      $('qrImg').innerHTML = '<img alt="Mã QR" src="' + png + '">'; $('qrH').textContent = isVideo(f) ? 'Quét để lấy video này' : 'Quét để lấy ảnh này'; $('qrBox').hidden = false;
+    });
+  };
+  $('qrClose').onclick = () => { $('qrBox').hidden = true; };
+  $('qrBox').addEventListener('click', e => { if (e.target === $('qrBox')) $('qrBox').hidden = true; });
   let tt; function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, 2600); }
 
   // ---------- Bắt đầu ----------
