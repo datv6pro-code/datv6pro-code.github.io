@@ -26,7 +26,6 @@
   const BG = (P.bg || '').replace(/[^\w-]/g, '');   // ảnh nền do chủ booth chọn (nằm trên Drive)
   if (BG) { const u = TEST ? TEST.thumb({ id: BG, src: 'img/p0.jpg' }, 2000) : `https://lh3.googleusercontent.com/d/${BG}=w${Math.min(2400, Math.ceil(innerWidth * Math.min(2, devicePixelRatio || 1) / 200) * 200)}`, im = new Image();
     im.onload = () => { const b = document.getElementById('heroBg'); b.style.backgroundImage = `url("${u}")`; b.classList.add('on', 'cover'); }; im.src = u; }
-  if (P.b) { $('by').hidden = false; $('by').innerHTML = 'Chụp bởi <b>' + esc(P.b) + '</b>'; }
   if (folder) { $('ctaAll').hidden = false; $('ctaAll').href = 'https://drive.google.com/drive/folders/' + folder; }
 
   // ---------- Địa chỉ ảnh: cỡ vừa màn hình (ảnh nhỏ có sẵn trước, ảnh nét thay sau) ----------
@@ -48,12 +47,12 @@
     do {
       const u = new URL(API + '/files');
       u.searchParams.set('q', `'${folder}' in parents and trashed = false and (mimeType contains 'image/' or mimeType contains 'video/')`);
-      u.searchParams.set('fields', 'nextPageToken,files(id,name,mimeType,createdTime,imageMediaMetadata(width,height),videoMediaMetadata(width,height,durationMillis))');
+      u.searchParams.set('fields', 'nextPageToken,files(id,name,mimeType,size,createdTime,imageMediaMetadata(width,height),videoMediaMetadata(width,height,durationMillis))');
       u.searchParams.set('orderBy', 'createdTime desc'); u.searchParams.set('pageSize', '1000'); u.searchParams.set('key', CFG.key);
       if (token) u.searchParams.set('pageToken', token);
       const r = await fetch(u, { cache: 'no-store' });
       if (!r.ok) throw Object.assign(Error('http ' + r.status), { code: r.status });
-      const j = await r.json(); out.push(...(j.files || [])); token = j.nextPageToken || '';
+      const j = await r.json(); out.push(...(j.files || []).filter(f => f.size === undefined || +f.size > 0)); token = j.nextPageToken || '';
     } while (token && out.length < 5000);
     return out;
   }
@@ -66,7 +65,7 @@
     el.innerHTML = `<span class="sk"></span><img alt="" loading="lazy" decoding="async"><span class="hov"><span><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></span></span>${fresh ? '<span class="new">MỚI</span>' : ''}`;
     const img = el.querySelector('img'), src = thumb(f, GRID_W);
     img.onload = () => { img.classList.add('ok'); loaded.add(src); el.querySelector('.sk')?.remove(); el.style.aspectRatio = ''; };
-    img.onerror = () => { if (!img.dataset.retry) { img.dataset.retry = 1; setTimeout(() => { img.src = src + '-rw'; }, 1500); } };
+    img.onerror = () => { const n = +(img.dataset.retry || 0) + 1; img.dataset.retry = n; if (n <= 4) setTimeout(() => { img.src = src + (n % 2 ? '-rw' : '') + '#r' + n; }, 1200 * n); else el.remove(); };
     img.src = src;
     el.onclick = e => { e.preventDefault(); openLb(imgs.findIndex(x => x.id === f.id)); };
     return el;
@@ -77,6 +76,7 @@
     el.innerHTML = `<div class="vthumb"><span class="sk"></span><img alt="" loading="lazy" decoding="async"></div><span class="play"><svg viewBox="0 0 24 24"><path d="M7 4.5v15L19.5 12z"/></svg></span><div class="vmeta"><b>Video ${n}</b>${dur(f) ? `<span>${dur(f)}</span>` : ''}</div>${fresh ? '<span class="new">MỚI</span>' : ''}`;
     const img = el.querySelector('img'), src = thumb(f, 800);
     img.onload = () => { img.classList.add('ok'); el.querySelector('.sk')?.remove(); };
+    img.onerror = () => { const n = +(img.dataset.retry || 0) + 1; img.dataset.retry = n; if (n <= 4) setTimeout(() => { img.src = src + '#r' + n; }, 1500 * n); };
     img.src = src;
     el.onclick = e => { e.preventDefault(); openLb(vids.findIndex(x => x.id === f.id)); };
     return el;
@@ -107,9 +107,13 @@
   function hero() {
     const pool = ONLY === 'video' ? vids : ONLY === 'image' ? imgs : imgs.length ? imgs : vids; if (!pool.length) return;
     if (!BG) { const url = thumb(pool[0], 1200), im = new Image(); im.onload = () => { $('heroBg').style.backgroundImage = `url("${url}")`; $('heroBg').classList.add('on'); }; im.src = url; }
-    if (pool.length >= 3 && !$('stack').childElementCount) {
-      const pick = [pool[2], pool[1], pool[0]];
-      $('stack').innerHTML = pick.map(f => `<div class="ph"><img alt="" src="${thumb(f, 400)}"></div>`).join('');
+    if (pool.length >= 3 && !$('stack').childElementCount && !hero.busy) {
+      hero.busy = true; const ok = [];
+      const tryNext = k => {
+        if (ok.length === 3 || k >= Math.min(pool.length, 12)) { if (ok.length === 3) $('stack').innerHTML = [ok[2], ok[1], ok[0]].map(u => `<div class="ph"><img alt="" src="${u}"></div>`).join(''); hero.busy = false; return; }
+        const u = thumb(pool[k], 400), im = new Image(); im.onload = () => { ok.push(u); tryNext(k + 1); }; im.onerror = () => tryNext(k + 1); im.src = u;
+      };
+      tryNext(0);
     }
   }
 
