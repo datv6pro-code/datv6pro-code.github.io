@@ -22,6 +22,10 @@
   $('eyebrowTxt').textContent = P.m === 'video' ? 'Album video' : P.m === 'image' ? 'Album ảnh' : 'Album sự kiện';
   if (P.m === 'video') { $('ctaView').textContent = 'Xem video'; }
   if (/^[0-9a-f]{6}$/i.test(P.c || '')) document.documentElement.style.setProperty('--acc', '#' + P.c);
+  if (P.d === '1') { document.body.classList.add('dark'); document.querySelector('meta[name=theme-color]').content = '#05121b'; }
+  const BG = (P.bg || '').replace(/[^\w-]/g, '');   // ảnh nền do chủ booth chọn (nằm trên Drive)
+  if (BG) { const u = TEST ? TEST.thumb({ id: BG, src: 'img/p0.jpg' }, 2000) : `https://lh3.googleusercontent.com/d/${BG}=w${Math.min(2400, Math.ceil(innerWidth * Math.min(2, devicePixelRatio || 1) / 200) * 200)}`, im = new Image();
+    im.onload = () => { const b = document.getElementById('heroBg'); b.style.backgroundImage = `url("${u}")`; b.classList.add('on', 'cover'); }; im.src = u; }
   if (P.b) { $('by').hidden = false; $('by').innerHTML = 'Chụp bởi <b>' + esc(P.b) + '</b>'; }
   if (folder) { $('ctaAll').hidden = false; $('ctaAll').href = 'https://drive.google.com/drive/folders/' + folder; }
 
@@ -102,8 +106,7 @@
   }
   function hero() {
     const pool = ONLY === 'video' ? vids : ONLY === 'image' ? imgs : imgs.length ? imgs : vids; if (!pool.length) return;
-    const url = thumb(pool[0], 1200), im = new Image();
-    im.onload = () => { $('heroBg').style.backgroundImage = `url("${url}")`; $('heroBg').classList.add('on'); }; im.src = url;
+    if (!BG) { const url = thumb(pool[0], 1200), im = new Image(); im.onload = () => { $('heroBg').style.backgroundImage = `url("${url}")`; $('heroBg').classList.add('on'); }; im.src = url; }
     if (pool.length >= 3 && !$('stack').childElementCount) {
       const pick = [pool[2], pool[1], pool[0]];
       $('stack').innerHTML = pick.map(f => `<div class="ph"><img alt="" src="${thumb(f, 400)}"></div>`).join('');
