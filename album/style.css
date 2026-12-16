@@ -186,3 +186,19 @@ body.scrolled .bar { top: calc(52px + env(safe-area-inset-top)); }
 body.only .tabs button:not(.on) { display: none; }
 
 .qr-img img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+
+/* Ảnh nền do chủ booth chọn: rõ nét, không làm mờ */
+.hero-bg.cover { filter: brightness(.72) saturate(1.05); transform: scale(1.02); inset: 0; }
+/* Nền trang tối */
+body.dark { --bg: #071722; --ink: #eef5f8; --muted: #8fa9b6; --line: rgba(255,255,255,.08); background: var(--bg); color: var(--ink); }
+body.dark .bar { background: rgba(7,23,34,.86); }
+body.dark .tabs { background: #10293a; }
+body.dark .tabs button { color: #8fa9b6; }
+body.dark .tabs button.on { background: #1b3d53; color: #fff; box-shadow: none; }
+body.dark .tabs button.on i { background: var(--acc); color: #0B2233; }
+body.dark .tile { background: #10293a; box-shadow: 0 10px 26px rgba(0,0,0,.35); }
+body.dark .tile .sk { background: linear-gradient(110deg, #10293a 30%, #173a50 50%, #10293a 70%); background-size: 200% 100%; }
+body.dark .state h3, body.dark .foot-brand { color: #fff; }
+body.dark .state .ico { background: #10293a; color: #cfe2ea; }
+body.dark .btn.dark { background: var(--acc); color: #0B2233; }
+body.dark .qr-card { background: #fff; color: #0B2233; }
