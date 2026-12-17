@@ -21,7 +21,12 @@
   $('title').textContent = title; $('tbTitle').textContent = title;
   $('eyebrowTxt').textContent = P.m === 'video' ? 'Album video' : P.m === 'image' ? 'Album ảnh' : 'Album sự kiện';
   if (P.m === 'video') { $('ctaView').textContent = 'Xem video'; }
-  if (/^[0-9a-f]{6}$/i.test(P.c || '')) document.documentElement.style.setProperty('--acc', '#' + P.c);
+  if (/^[0-9a-f]{6}$/i.test(P.c || '')) {
+    document.documentElement.style.setProperty('--acc', '#' + P.c);
+    // màu nhấn quá sáng (vd. trắng): nút dùng nền navy để không bị trắng trên trắng
+    const [r, g, b] = [0, 2, 4].map(i => parseInt(P.c.slice(i, i + 2), 16) / 255);
+    if (0.2126 * r + 0.7152 * g + 0.0722 * b > 0.72) document.body.classList.add('acc-light');
+  }
   if (P.d === '1') { document.body.classList.add('dark'); document.querySelector('meta[name=theme-color]').content = '#05121b'; }
   const BG = (P.bg || '').replace(/[^\w-]/g, '');   // ảnh nền do chủ booth chọn (nằm trên Drive)
   if (BG) { const u = TEST ? TEST.thumb({ id: BG, src: 'img/p0.jpg' }, 2000) : `https://lh3.googleusercontent.com/d/${BG}=w${Math.min(2400, Math.ceil(innerWidth * Math.min(2, devicePixelRatio || 1) / 200) * 200)}`, im = new Image();
