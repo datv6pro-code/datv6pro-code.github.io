@@ -202,3 +202,41 @@ body.dark .state h3, body.dark .foot-brand { color: #fff; }
 body.dark .state .ico { background: #10293a; color: #cfe2ea; }
 body.dark .btn.dark { background: var(--acc); color: #0B2233; }
 body.dark .qr-card { background: #fff; color: #0B2233; }
+
+/* ---------- Tìm ảnh bằng selfie ---------- */
+.findme { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 15px; border: 0; border-radius: 999px; background: var(--acc, #138DBA); color: #fff; font: 600 13.5px/1 var(--sans); cursor: pointer; box-shadow: 0 6px 18px rgba(19,141,186,.28); white-space: nowrap; margin-left: auto; }
+.findme svg, #ctaFace svg, .fs-ico svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#ctaFace svg { width: 18px; height: 18px; }
+.findme.on { background: #0B2233; }
+@media (max-width: 520px) { .findme span { display: none; } .findme { width: 40px; padding: 0; justify-content: center; } }
+.fbar { max-width: 1400px; margin: 14px auto 4px; padding: 12px 14px; border-radius: 18px; background: #fff; box-shadow: 0 1px 2px rgba(11,34,51,.06), 0 10px 30px rgba(11,34,51,.08); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+body.dark .fbar { background: #0f2433; color: #fff; }
+.fb-l { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 1 260px; }
+.fb-me { width: 52px; height: 52px; border-radius: 50%; overflow: hidden; flex: none; box-shadow: 0 0 0 3px var(--acc, #138DBA); background: #dde8ee; }
+.fb-me img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fb-t { min-width: 0; flex: 1; }
+.fb-t b { display: block; font-size: 15.5px; }
+.fb-t span { display: block; font-size: 13px; color: var(--muted, #5B7A8A); margin-top: 2px; }
+.fb-prog { height: 5px; border-radius: 3px; background: rgba(19,141,186,.15); margin-top: 7px; overflow: hidden; }
+.fb-prog i { display: block; height: 100%; width: 0; background: var(--acc, #138DBA); border-radius: 3px; transition: width .3s; }
+.fb-r { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn.sm { height: 38px; padding: 0 16px; font-size: 13.5px; }
+.btn.ghost2 { background: rgba(19,141,186,.1); color: var(--acc, #138DBA); }
+.fsheet { position: fixed; inset: 0; z-index: 80; background: rgba(5,18,27,.62); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 18px; }
+.fs-card { position: relative; width: 100%; max-width: 400px; background: #fff; color: #0B2233; border-radius: 26px; padding: 30px 24px 22px; text-align: center; box-shadow: 0 30px 80px rgba(0,0,0,.35); animation: fsin .25s ease-out; }
+@keyframes fsin { from { transform: translateY(16px); opacity: 0; } }
+.fs-x { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border: 0; border-radius: 50%; background: #eef3f6; cursor: pointer; display: grid; place-items: center; }
+.fs-x svg { width: 18px; height: 18px; fill: none; stroke: #0B2233; stroke-width: 2; stroke-linecap: round; }
+.fs-ico { width: 64px; height: 64px; margin: 0 auto 12px; border-radius: 20px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, var(--acc, #138DBA), #3FA9A6); box-shadow: 0 10px 26px rgba(19,141,186,.35); }
+.fs-ico svg { width: 34px; height: 34px; }
+.fs-card h3 { margin: 0 0 6px; font: 700 22px/1.2 var(--serif, Georgia), serif; }
+.fs-card > p { margin: 0 0 16px; color: #5B7A8A; font-size: 14.5px; line-height: 1.5; }
+.fs-btns { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.fs-btns .btn { width: 100%; }
+.fs-btns .btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.fs-alt { font-size: 13.5px; color: #5B7A8A; cursor: pointer; }
+.fs-st { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 16px; padding: 12px; border-radius: 14px; background: #eef6f9; font-size: 14px; font-weight: 600; color: #0B2233; }
+.fs-st.err { background: #fdecec; color: #b42318; }
+.spin.sm { width: 18px; height: 18px; border-width: 2.5px; margin: 0; }
+.fs-priv { display: flex; gap: 7px; align-items: flex-start; text-align: left; margin: 18px 0 0 !important; font-size: 12.5px !important; color: #6c8796 !important; }
+.fs-priv svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; margin-top: 1px; }
