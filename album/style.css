@@ -240,3 +240,10 @@ body.dark .fbar { background: #0f2433; color: #fff; }
 .spin.sm { width: 18px; height: 18px; border-width: 2.5px; margin: 0; }
 .fs-priv { display: flex; gap: 7px; align-items: flex-start; text-align: left; margin: 18px 0 0 !important; font-size: 12.5px !important; color: #6c8796 !important; }
 .fs-priv svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; margin-top: 1px; }
+
+/* Màu nhấn quá sáng */
+.acc-light .findme, .acc-light .fs-card .btn.primary { background: #0B2233; color: #fff; box-shadow: 0 6px 18px rgba(11,34,51,.25); }
+.acc-light .fs-ico { background: linear-gradient(135deg, #0B2233, #138DBA); }
+.acc-light .fb-me { box-shadow: 0 0 0 3px #0B2233; }
+.acc-light .fb-prog i { background: #0B2233; }
+.acc-light .btn.ghost2 { color: #0B2233; background: rgba(11,34,51,.08); }
