@@ -314,11 +314,35 @@
   }
   const loadImg = (src, cors) => new Promise((ok, no) => { const i = new Image(); if (cors) i.crossOrigin = 'anonymous'; i.decoding = 'async'; const t = setTimeout(() => no(Error('timeout')), 25000); i.onload = () => { clearTimeout(t); ok(i); }; i.onerror = () => { clearTimeout(t); no(Error('img')); }; i.src = src; });
   const detect = (img, size) => FACE.api.detectAllFaces(img, new FACE.api.TinyFaceDetectorOptions({ inputSize: size, scoreThreshold: 0.45 })).withFaceLandmarks(true).withFaceDescriptors();
+  // Chỉ mục khuôn mặt quét sẵn trên Mac (#i = tệp, #k = khoá): tải vài trăm KB thay vì cả nghìn ảnh
+  const IDX = { p: null, n: 0 };
+  function loadIndex() {
+    if (IDX.p) return IDX.p;
+    const id = (P.i || '').replace(/[^\w-]/g, ''), key = P.k || '';
+    if ((!id || !key) && !TEST?.index) return (IDX.p = Promise.resolve(0));
+    return (IDX.p = (async () => {
+      try {
+        const buf = new Uint8Array(TEST?.index ? await TEST.index() : await (await fetch('https://drive.usercontent.google.com/download?id=' + id + '&export=download')).arrayBuffer());
+        if (String.fromCharCode(...buf.slice(0, 4)) !== 'DNX1') return 0;
+        const raw = Uint8Array.from(atob((TEST?.key || key).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+        const k = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+        const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(4, 16) }, k, buf.slice(16));
+        const j = JSON.parse(new TextDecoder().decode(plain)); let n = 0;
+        for (const [fid, b64] of Object.entries(j.m || {})) {
+          const b = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), list = [];
+          for (let i = 0; i < b[0]; i++) { const o = 1 + i * 129, d = new Float32Array(128); for (let q = 0; q < 128; q++) { const v = b[o + 1 + q]; d[q] = (v > 127 ? v - 256 : v) / 400; } list.push({ d, w: b[o] * 4 }); }
+          if (!FACE.cache.has(fid)) FACE.cache.set(fid, list); n++;
+        }
+        IDX.n = n; return n;
+      } catch { return 0; }
+    })());
+  }
   async function useSelfie(file) {
     if (!file) return;
     $('fsBtns').hidden = true;
     try {
       sheetSt(FACE.api ? 'Đang đọc khuôn mặt…' : 'Đang tải bộ nhận diện (lần đầu ~8 MB)…');
+      const idxP = loadIndex();
       await faceLib();
       sheetSt('Đang khởi động bộ nhận diện… lần đầu có thể mất 10–40 giây');
       const url = URL.createObjectURL(file), im = await loadImg(url), k = Math.min(1, 1100 / Math.max(im.naturalWidth, im.naturalHeight));
@@ -329,6 +353,7 @@
       const b = me.detection.box, pad = b.width * 0.35, f = document.createElement('canvas'); f.width = f.height = 160;
       f.getContext('2d').drawImage(c, b.x - pad, b.y - pad, b.width + pad * 2, b.height + pad * 2, 0, 0, 160, 160);
       $('fbSelf').src = f.toDataURL('image/jpeg', 0.85);
+      sheetSt('Đang tải chỉ mục tìm nhanh…'); await idxP;
       FACE.desc = me.descriptor; FACE.on = true; FACE.hits = new Map(); kind = 'image';
       sheet(false); render(); window.scrollTo({ top: $('bar').offsetTop, behavior: 'smooth' });
       faceScan(true);
@@ -384,6 +409,31 @@
   $('fsClose').onclick = () => sheet(false);
   $('fsheet').addEventListener('click', e => { if (e.target === $('fsheet')) sheet(false); });
   $('fsCam').onchange = e => { useSelfie(e.target.files[0]); e.target.value = ''; };
+  // Camera ngay trong trang: getUserMedia (camera trước). Không được thì mở ô chụp ảnh của máy.
+  const CAM = { stream: null, facing: 'user' };
+  async function camOpen() {
+    if (!navigator.mediaDevices?.getUserMedia) { $('fsCam').click(); return; }
+    try {
+      CAM.stream?.getTracks().forEach(t => t.stop());
+      CAM.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: CAM.facing, width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
+    } catch (e) {
+      if (e && e.name === 'NotAllowedError') sheetSt('Chưa cho phép dùng camera — bấm “Cho phép” khi trình duyệt hỏi, hoặc chọn ảnh có sẵn.', true);
+      $('fsCam').click(); return;
+    }
+    const v = $('scamV'); v.srcObject = CAM.stream; $('scam').hidden = false; $('scam').classList.toggle('back', CAM.facing !== 'user'); document.body.style.overflow = 'hidden';
+    try { await v.play(); } catch { }
+  }
+  function camClose() { CAM.stream?.getTracks().forEach(t => t.stop()); CAM.stream = null; $('scam').hidden = true; $('scamV').srcObject = null; }
+  $('fsCamBtn').onclick = () => camOpen();
+  $('scamX').onclick = () => { camClose(); document.body.style.overflow = $('fsheet').hidden ? '' : 'hidden'; };
+  $('scamFlip').onclick = () => { CAM.facing = CAM.facing === 'user' ? 'environment' : 'user'; camOpen(); };
+  $('scamShot').onclick = () => {
+    const v = $('scamV'); if (!v.videoWidth) return;
+    const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; const g = c.getContext('2d');
+    if (CAM.facing === 'user') { g.translate(c.width, 0); g.scale(-1, 1); }
+    g.drawImage(v, 0, 0);
+    c.toBlob(b => { camClose(); useSelfie(new File([b], 'selfie.jpg', { type: 'image/jpeg' })); }, 'image/jpeg', 0.92);
+  };
   $('fsPick').onchange = e => { useSelfie(e.target.files[0]); e.target.value = ''; };
   $('fbAgain').onclick = () => sheet(true);
   $('fbAll').onclick = faceOff;
