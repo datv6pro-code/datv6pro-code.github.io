@@ -79,11 +79,15 @@
 
   // ---------- Thẻ ảnh / video ----------
   const FACE = { on: false, desc: null, api: null, cache: new Map(), hits: new Map(), run: 0, done: 0, total: 0, scanning: false };
-  const list = () => kind === 'video' ? vids : FACE.on ? imgs.filter(f => FACE.hits.has(f.id)) : imgs;
+  // Thả tim chọn ảnh (album của thợ chụp): nhớ trên điện thoại khách, gửi danh sách tên ảnh cho thợ
+  const HEART = P.r === '1' || P.h === '1';
+  const FAV = { ids: new Set((() => { try { return JSON.parse(localStorage.getItem('fav:' + folder) || '[]'); } catch { return []; } })()), only: false };
+  const list = () => kind === 'video' ? vids : FAV.only ? imgs.filter(f => FAV.ids.has(f.id)) : FACE.on ? imgs.filter(f => FACE.hits.has(f.id)) : imgs;
   function imgTile(f, fresh) {
     const el = document.createElement('a');
     el.className = 'tile'; el.href = '#p=' + f.id; el.dataset.id = f.id; el.style.aspectRatio = ratio(f);
-    el.innerHTML = `<span class="sk"></span><img alt="" loading="lazy" decoding="async"><span class="hov"><span><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></span></span>${fresh ? '<span class="new">MỚI</span>' : ''}`;
+    el.innerHTML = `<span class="sk"></span><img alt="" loading="lazy" decoding="async"><span class="hov"><span><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></span></span>${fresh ? '<span class="new">MỚI</span>' : ''}${HEART ? '<button class="fav" aria-label="Thích"><svg viewBox="0 0 24 24"><path d="M12 20.3s-7.6-4.6-9.3-9.4C1.6 7.6 3.6 4.5 6.9 4.5c2 0 3.4 1.1 5.1 3 1.7-1.9 3.1-3 5.1-3 3.3 0 5.3 3.1 4.2 6.4-1.7 4.8-9.3 9.4-9.3 9.4z"/></svg></button>' : ''}`;
+    if (HEART) { el.classList.toggle('faved', FAV.ids.has(f.id)); el.querySelector('.fav').onclick = e => { e.preventDefault(); e.stopPropagation(); favToggle(f.id); }; }
     const img = el.querySelector('img'), src = thumb(f, GRID_W);
     img.onload = () => { img.classList.add('ok'); loaded.add(src); el.querySelector('.sk')?.remove(); el.style.aspectRatio = ''; };
     img.onerror = () => { const n = +(img.dataset.retry || 0) + 1; img.dataset.retry = n; if (n <= 4) setTimeout(() => { img.src = src + (n % 2 ? '-rw' : '') + '#r' + n; }, 1200 * n); else el.remove(); };
@@ -148,7 +152,7 @@
       if (firstLoad) {
         imgs = nImgs; vids = nVids; all.forEach(f => seen.add(f.id)); firstLoad = false;
         if (!ONLY && !imgs.length && vids.length) kind = 'video';
-        render(); hero();
+        render(); hero(); favUi();
         if (P.p) { const iv = ONLY === 'image' ? -1 : vids.findIndex(f => f.id === P.p), ii = ONLY === 'video' ? -1 : imgs.findIndex(f => f.id === P.p); if (iv >= 0) { kind = 'video'; render(); openLb(iv); } else if (ii >= 0) { kind = 'image'; render(); openLb(ii); } }
       } else {
         const fresh = all.filter(f => !seen.has(f.id));
@@ -209,6 +213,7 @@
     wire(t.children[1]);
     $('lbCount').textContent = `${i + 1} / ${L.length}`;
     $('lbDown').href = download(f); $('lbDownTxt').textContent = isVideo(f) ? 'Tải video' : 'Tải ảnh';
+    $('lbFav').hidden = !HEART || isVideo(f); $('lbFav').classList.toggle('on', FAV.ids.has(f.id));
     $('lbPrev').style.visibility = i > 0 ? '' : 'hidden'; $('lbNext').style.visibility = i < L.length - 1 ? '' : 'hidden';
     // tải trước ảnh nét 2 tấm mỗi bên → vuốt qua là hiện ngay
     [i + 1, i - 1, i + 2, i - 2].forEach(k => { const n = L[k]; if (n && !isVideo(n)) preload(thumb(n, FULL_W)); });
@@ -438,6 +443,41 @@
   $('fbAgain').onclick = () => sheet(true);
   $('fbAll').onclick = faceOff;
   if (TEST) window.__faceTest = async src => { const r = await fetch(src); await useSelfie(new File([await r.blob()], 'selfie.jpg', { type: 'image/jpeg' })); };
+
+  // ---------- Thả tim ----------
+  function favToggle(id) {
+    const on = !FAV.ids.has(id); if (on) FAV.ids.add(id); else FAV.ids.delete(id);
+    try { localStorage.setItem('fav:' + folder, JSON.stringify([...FAV.ids])); } catch { }
+    for (const t of document.querySelectorAll('.tile[data-id="' + id + '"]')) { t.classList.toggle('faved', on); const b = t.querySelector('.fav'); if (on && b) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); } }
+    if (L[idx]?.id === id) $('lbFav').classList.toggle('on', on);
+    if (on && navigator.vibrate) navigator.vibrate(12);
+    if (FAV.only && !on && $('lb').hidden) render();
+    favUi();
+  }
+  function favUi() {
+    const n = [...FAV.ids].filter(id => imgs.some(f => f.id === id)).length;
+    $('favBar').hidden = !HEART || (!n && !FAV.only); $('favN').textContent = n; $('favN2').textContent = n;
+    $('favView').textContent = FAV.only ? 'Tất cả' : 'Xem'; $('fbar').classList.toggle('fav-mode', FAV.only);
+  }
+  const stem = n => String(n || '').replace(/\.[^.]+$/, '');
+  function favMessage() {
+    const who = $('favWho').value.trim(), names = imgs.filter(f => FAV.ids.has(f.id)).map(f => stem(f.name)).filter(Boolean).sort();
+    const code = btoa(unescape(encodeURIComponent(JSON.stringify({ a: folder.slice(0, 12), w: who, f: names })))).replace(/=+$/, '');
+    return `❤ ẢNH CHỌN — ${title}\n${who ? 'Người chọn: ' + who + '\n' : ''}Số ảnh: ${names.length}\n\n${names.join(', ')}\n\n#DATNT-CHON ${code}`;
+  }
+  $('lbFav').onclick = () => { const f = L[idx]; if (f) favToggle(f.id); };
+  $('favView').onclick = () => { FAV.only = !FAV.only; if (FAV.only) { FACE.on = false; kind = 'image'; } render(); favUi(); window.scrollTo({ top: $('bar').offsetTop, behavior: 'smooth' }); };
+  $('favSend').onclick = () => { $('favWho').value = localStorage.getItem('favWho') || ''; $('favSheet').hidden = false; };
+  $('favClose').onclick = () => { $('favSheet').hidden = true; };
+  $('favSheet').addEventListener('click', e => { if (e.target === $('favSheet')) $('favSheet').hidden = true; });
+  $('favWho').oninput = () => localStorage.setItem('favWho', $('favWho').value.trim());
+  $('favShare').onclick = async () => {
+    const text = favMessage();
+    if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(text); toast('Đã sao chép — dán vào Zalo / Messenger gửi thợ ảnh'); } catch { prompt('Sao chép tin nhắn này gửi thợ ảnh:', text); }
+  };
+  $('favCopy').onclick = async () => { const text = favMessage(); try { await navigator.clipboard.writeText(text); toast('Đã sao chép danh sách ảnh'); } catch { prompt('Sao chép tin nhắn này gửi thợ ảnh:', text); } };
+  if (TEST) window.__favMsg = favMessage;
 
   // ---------- Bắt đầu ----------
   render();
