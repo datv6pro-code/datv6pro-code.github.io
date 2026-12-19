@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://lh3.googleusercontent.com" crossorigin>
 <link rel="preconnect" href="https://www.googleapis.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500&display=swap&subset=vietnamese" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
   <!-- Thanh trên (hiện khi cuộn xuống) -->
@@ -102,16 +102,27 @@
       <p>Chụp một tấm selfie rõ mặt, nhìn thẳng. Điện thoại sẽ tự tìm các ảnh có bạn trong album.</p>
       <div class="fs-st" id="fsSt" hidden><span class="spin sm"></span><span id="fsStT"></span></div>
       <div class="fs-btns" id="fsBtns">
-        <label class="btn primary"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Chụp selfie<input type="file" accept="image/*" capture="user" id="fsCam" hidden></label>
-        <label class="fs-alt">hoặc <u>chọn ảnh có sẵn</u><input type="file" accept="image/*" id="fsPick" hidden></label>
+        <button class="btn primary" id="fsCamBtn"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Chụp selfie</button>
+        <input type="file" accept="image/*" capture="user" id="fsCam" class="vh">
+        <label class="fs-alt">hoặc <u>chọn ảnh có sẵn</u><input type="file" accept="image/*" id="fsPick" class="vh"></label>
       </div>
       <p class="fs-priv"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Ảnh selfie chỉ được xử lý ngay trên điện thoại của bạn, không gửi đi đâu.</p>
+    </div>
+  </div>
+  <!-- Camera selfie ngay trong trang (không phụ thuộc trình duyệt có mở camera từ ô chọn tệp hay không) -->
+  <div class="scam" id="scam" hidden>
+    <video id="scamV" playsinline autoplay muted></video>
+    <div class="scam-ring"><span id="scamHint">Đưa mặt vào khung tròn</span></div>
+    <div class="scam-bar">
+      <button class="scam-x" id="scamX" aria-label="Đóng"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <button class="scam-shot" id="scamShot" aria-label="Chụp"><span></span></button>
+      <button class="scam-x" id="scamFlip" aria-label="Đổi camera"><svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M20 4v4h-4M4 20v-4h4"/></svg></button>
     </div>
   </div>
   <div class="toast" id="toast" hidden></div>
 
 <script src="qrcode.js?v=3"></script>
 <script src="config.js?v=2"></script>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
