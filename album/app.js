@@ -45,21 +45,36 @@
   const preload = url => { if (loaded.has(url)) return; const i = new Image(); i.decoding = 'async'; i.onload = () => loaded.add(url); i.src = url; };
 
   // ---------- Đọc danh sách từ Drive ----------
-  async function fetchList() {
-    if (TEST) return TEST.list();
-    if (!CFG.key) throw Object.assign(Error('nokey'), { code: 'nokey' });
-    const out = []; let token = '';
+  // r=1: album của thợ chụp (dán link Drive) — đọc cả thư mục con, xếp theo giờ chụp của máy ảnh
+  const DEEP = P.r === '1';
+  async function listIn(parent, q, fields, out, limit) {
+    let token = '';
     do {
       const u = new URL(API + '/files');
-      u.searchParams.set('q', `'${folder}' in parents and trashed = false and (mimeType contains 'image/' or mimeType contains 'video/')`);
-      u.searchParams.set('fields', 'nextPageToken,files(id,name,mimeType,size,createdTime,imageMediaMetadata(width,height),videoMediaMetadata(width,height,durationMillis))');
+      u.searchParams.set('q', `'${parent}' in parents and trashed = false and ${q}`);
+      u.searchParams.set('fields', 'nextPageToken,files(' + fields + ')');
       u.searchParams.set('orderBy', 'createdTime desc'); u.searchParams.set('pageSize', '1000'); u.searchParams.set('key', CFG.key);
       if (token) u.searchParams.set('pageToken', token);
       const r = await fetch(u, { cache: 'no-store' });
       if (!r.ok) throw Object.assign(Error('http ' + r.status), { code: r.status });
-      const j = await r.json(); out.push(...(j.files || []).filter(f => f.size === undefined || +f.size > 0)); token = j.nextPageToken || '';
-    } while (token && out.length < 5000);
+      const j = await r.json(); out.push(...(j.files || [])); token = j.nextPageToken || '';
+    } while (token && out.length < limit);
     return out;
+  }
+  const shotTime = f => { const t = f.imageMediaMetadata?.time; if (t) { const m = /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec(t); if (m) return new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).toISOString(); } return f.createdTime; };
+  async function fetchList() {
+    if (TEST) return TEST.list();
+    if (!CFG.key) throw Object.assign(Error('nokey'), { code: 'nokey' });
+    const F = 'id,name,mimeType,size,createdTime,imageMediaMetadata(width,height,time),videoMediaMetadata(width,height,durationMillis)';
+    const media = "(mimeType contains 'image/' or mimeType contains 'video/')";
+    const out = [], folders = [folder], seenF = new Set([folder]);
+    for (let i = 0; i < folders.length && i < 60 && out.length < 8000; i++) {
+      await listIn(folders[i], media, F, out, 8000);
+      if (DEEP) for (const sub of await listIn(folders[i], "mimeType = 'application/vnd.google-apps.folder'", 'id,name', [], 200)) if (!seenF.has(sub.id) && !sub.name.startsWith('_')) { seenF.add(sub.id); folders.push(sub.id); }
+    }
+    const list = out.filter(f => f.size === undefined || +f.size > 0);
+    if (DEEP) { for (const f of list) f.createdTime = shotTime(f); list.sort((a, b) => a.createdTime < b.createdTime ? 1 : -1); }
+    return list;
   }
 
   // ---------- Thẻ ảnh / video ----------
@@ -161,7 +176,7 @@
         : '<h3>Chưa tải được album</h3>Kiểm tra kết nối mạng rồi thử lại.<br><button class="btn dark" onclick="location.reload()">Thử lại</button>';
     }
   }
-  function schedule() { clearTimeout(timer); timer = setTimeout(async () => { if (!document.hidden && !firstLoad) await load(); schedule(); }, CFG.refresh || 20000); }
+  function schedule() { clearTimeout(timer); timer = setTimeout(async () => { if (!document.hidden && !firstLoad) await load(); schedule(); }, CFG.refresh || (DEEP ? 60000 : 20000)); }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !firstLoad) load(); });
   $('fresh').onclick = () => { $('fresh').hidden = true; $('content').scrollIntoView({ behavior: 'smooth' }); };
   addEventListener('scroll', () => {
@@ -321,17 +336,30 @@
   }
   let faceT = 0; const renderSoon = () => { clearTimeout(faceT); faceT = setTimeout(() => { if (FACE.on && $('lb').hidden) render(); else faceUi(); }, 350); };
   const dist = (a, b) => FACE.api.euclideanDistance(a, b);
+  // Bộ nhớ trên điện thoại khách: kết quả nhận diện từng ảnh (lần tìm sau không phải quét lại)
+  const IDB = (() => { let db; const open = () => db || (db = new Promise(ok => { try { const r = indexedDB.open('datnt-face', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); } catch { ok(null); } }));
+    return {
+      async get(k) { const d = await open(); if (!d) return null; return new Promise(ok => { const q = d.transaction('f').objectStore('f').get(k); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }); },
+      async put(k, v) { const d = await open(); if (!d) return; try { d.transaction('f', 'readwrite').objectStore('f').put(v, k); } catch { } },
+    };
+  })();
+  const pack = list => list.map(x => ({ d: Array.from(x.d), w: x.w })), unpack = list => list.map(x => ({ d: Float32Array.from(x.d), w: x.w }));
   async function faceScan(restart) {
     if (FACE.scanning && !restart) return;
     const run = ++FACE.run, todo = imgs.slice(), refs = [];
     FACE.scanning = true; FACE.total = todo.length; FACE.done = 0; faceUi();
-    for (const f of todo) {
+    const W = DEEP ? 900 : 1000, size = DEEP ? 512 : 608, load = f => loadImg(thumb(f, W), !TEST).catch(() => null);
+    let next = todo[0] ? load(todo[0]) : null;   // tải sẵn ảnh kế tiếp trong lúc nhận diện ảnh hiện tại
+    for (let k = 0; k < todo.length; k++) {
+      const f = todo[k], cur = next; next = null;
       if (run !== FACE.run || !FACE.on) return;
       let list = FACE.cache.get(f.id);
+      if (!list) { const kept = await IDB.get(f.id); if (kept) { list = unpack(kept); FACE.cache.set(f.id, list); } }
       if (!list) {
-        try { const im = await loadImg(thumb(f, 1000), !TEST); list = (await detect(im, 608)).filter(d => d.detection.box.width >= MIN_W).map(d => ({ d: d.descriptor, w: d.detection.box.width })); } catch { list = null; }
-        if (list) FACE.cache.set(f.id, list);
-      }
+        const im = await (cur || load(f)); if (todo[k + 1]) next = load(todo[k + 1]);
+        try { list = im ? (await detect(im, size)).filter(d => d.detection.box.width >= MIN_W).map(d => ({ d: d.descriptor, w: d.detection.box.width })) : null; } catch { list = null; }
+        if (list) { FACE.cache.set(f.id, list); IDB.put(f.id, pack(list)); }
+      } else if (todo[k + 1] && !FACE.cache.has(todo[k + 1].id)) next = load(todo[k + 1]);
       if (run !== FACE.run) return;
       if (list && list.length) {
         const best = list.reduce((a, x) => dist(x.d, FACE.desc) < dist(a.d, FACE.desc) ? x : a), d = dist(best.d, FACE.desc);
