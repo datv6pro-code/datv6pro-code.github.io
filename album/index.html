@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://lh3.googleusercontent.com" crossorigin>
 <link rel="preconnect" href="https://www.googleapis.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500&display=swap&subset=vietnamese" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
   <!-- Thanh trên (hiện khi cuộn xuống) -->
@@ -83,6 +83,7 @@
     <div class="lb-bar">
       <a class="btn primary" id="lbDown" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg><span id="lbDownTxt">Tải ảnh</span></a>
       <button class="btn ghost" id="lbShare"><svg viewBox="0 0 24 24"><path d="M12 15V3.5m-4 4 4-4 4 4"/><path d="M7 10H5.5A1.5 1.5 0 0 0 4 11.5v7A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-7a1.5 1.5 0 0 0-1.5-1.5H17"/></svg><span id="lbShareTxt">Chia sẻ</span></button>
+      <button class="btn ghost sq lb-fav" id="lbFav" aria-label="Thích ảnh này" title="Thích ảnh này" hidden><svg viewBox="0 0 24 24"><path d="M12 20.3s-7.6-4.6-9.3-9.4C1.6 7.6 3.6 4.5 6.9 4.5c2 0 3.4 1.1 5.1 3 1.7-1.9 3.1-3 5.1-3 3.3 0 5.3 3.1 4.2 6.4-1.7 4.8-9.3 9.4-9.3 9.4z"/></svg></button>
       <button class="btn ghost sq" id="lbQr" aria-label="Mã QR của ảnh này" title="Mã QR của ảnh này"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 14h2M14 18h2v2M18 18h2v2"/></svg></button>
     </div>
   </div>
@@ -119,10 +120,29 @@
       <button class="scam-x" id="scamFlip" aria-label="Đổi camera"><svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M20 4v4h-4M4 20v-4h4"/></svg></button>
     </div>
   </div>
+  <!-- Ảnh khách đã thả tim -->
+  <div class="favbar" id="favBar" hidden>
+    <span class="fb-heart"><svg viewBox="0 0 24 24"><path d="M12 20.3s-7.6-4.6-9.3-9.4C1.6 7.6 3.6 4.5 6.9 4.5c2 0 3.4 1.1 5.1 3 1.7-1.9 3.1-3 5.1-3 3.3 0 5.3 3.1 4.2 6.4-1.7 4.8-9.3 9.4-9.3 9.4z"/></svg></span><b id="favN">0</b><span class="fb-t">ảnh đã chọn</span>
+    <button class="fb-btn" id="favView">Xem</button><button class="fb-btn pri" id="favSend">Gửi cho thợ ảnh</button>
+  </div>
+  <div class="fsheet" id="favSheet" hidden>
+    <div class="fs-card">
+      <button class="fs-x" id="favClose" aria-label="Đóng"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <div class="fs-ico fav-ico"><svg viewBox="0 0 24 24"><path d="M12 20.3s-7.6-4.6-9.3-9.4C1.6 7.6 3.6 4.5 6.9 4.5c2 0 3.4 1.1 5.1 3 1.7-1.9 3.1-3 5.1-3 3.3 0 5.3 3.1 4.2 6.4-1.7 4.8-9.3 9.4-9.3 9.4z"/></svg></div>
+      <h3>Gửi ảnh bạn đã chọn</h3>
+      <p>Thợ ảnh sẽ nhận danh sách <b id="favN2">0</b> ảnh bạn thả tim để chỉnh sửa / in.</p>
+      <label class="fav-name">Tên của bạn<input id="favWho" type="text" maxlength="40" placeholder="VD: Lan (cô dâu)"></label>
+      <div class="fs-btns">
+        <button class="btn primary" id="favShare"><svg viewBox="0 0 24 24"><path d="M12 15V3.5m-4 4 4-4 4 4"/><path d="M7 10H5.5A1.5 1.5 0 0 0 4 11.5v7A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-7a1.5 1.5 0 0 0-1.5-1.5H17"/></svg>Gửi qua Zalo / Messenger…</button>
+        <button class="fs-alt fav-copy" id="favCopy">hoặc <u>sao chép tin nhắn</u></button>
+      </div>
+      <p class="fs-priv">Danh sách chỉ gồm tên các tấm ảnh, không gửi ảnh đi.</p>
+    </div>
+  </div>
   <div class="toast" id="toast" hidden></div>
 
 <script src="qrcode.js?v=3"></script>
 <script src="config.js?v=2"></script>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>
