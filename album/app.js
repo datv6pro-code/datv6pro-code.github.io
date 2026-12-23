@@ -8,6 +8,9 @@
   const API = CFG.api || 'https://www.googleapis.com/drive/v3';
   const P = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
   const folder = (P.f || '').replace(/[^\w-]/g, '');
+  // Link trạm in của nhân viên: không bao giờ đưa phần này vào link / QR chia sẻ cho khách
+  const IN = (P.in || '').replace(/[^\w-]/g, ''), PUB = () => { const q = { ...P }; delete q.in; return q; };
+  const pubUrl = id => location.origin + location.pathname + '#' + new URLSearchParams({ ...PUB(), ...(id ? { p: id } : {}) }).toString();
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const isVideo = f => /^video\//.test(f.mimeType);
   // m=image → album chỉ ảnh; m=video → album chỉ video; không có m → cả hai mục
@@ -219,6 +222,7 @@
     [i + 1, i - 1, i + 2, i - 2].forEach(k => { const n = L[k]; if (n && !isVideo(n)) preload(thumb(n, FULL_W)); });
     history.replaceState(null, '', '#' + new URLSearchParams({ ...P, p: f.id }).toString());
     prepFile(f);
+    if (IN) window.ALBUM_BRIDGE?.onShow?.(f);
   }
   // ---------- Chia sẻ file thật (iPhone/iPad/Mac: có AirDrop, Lưu ảnh) ----------
   const APPLE = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
@@ -268,7 +272,7 @@
     else snap();
   }, { passive: true });
   $('lbShare').onclick = async () => {
-    const f = L[idx]; if (!f) return; const url = location.href;
+    const f = L[idx]; if (!f) return; const url = IN ? pubUrl(f.id) : location.href;
     if (canFiles) {
       const ready = files.get(f.id);
       if (ready) { try { await navigator.share({ files: [ready], title }); } catch (e) { if (e.name !== 'AbortError') shareLink(url); } return; }
@@ -282,7 +286,7 @@
   // ---------- QR của từng ảnh / video (người bên cạnh quét là mở đúng tấm đó) ----------
   $('lbQr').onclick = () => {
     const f = L[idx]; if (!f || !window.QRCode) return;
-    const u = location.origin + location.pathname + '#' + new URLSearchParams({ ...P, p: f.id }).toString();
+    const u = pubUrl(f.id);
     window.QRCode.toDataURL(u, { margin: 1, width: 640, errorCorrectionLevel: 'M', color: { dark: '#0B2233', light: '#ffffff' } }, (e, png) => {
       if (e) return toast('Chưa tạo được mã QR');
       $('qrImg').innerHTML = '<img alt="Mã QR" src="' + png + '">'; $('qrH').textContent = isVideo(f) ? 'Quét để lấy video này' : 'Quét để lấy ảnh này'; $('qrBox').hidden = false;
@@ -478,6 +482,13 @@
   };
   $('favCopy').onclick = async () => { const text = favMessage(); try { await navigator.clipboard.writeText(text); toast('Đã sao chép danh sách ảnh'); } catch { prompt('Sao chép tin nhắn này gửi thợ ảnh:', text); } };
   if (TEST) window.__favMsg = favMessage;
+
+  // ---------- Trạm in (chỉ khi mở bằng link nhân viên) ----------
+  if (IN) {
+    window.ALBUM_BRIDGE = { dir: IN, API: TEST?.api || API, CFG, toast, thumb, current: () => L[idx], TEST_PRINT: TEST?.print };
+    const c = document.createElement('link'); c.rel = 'stylesheet'; c.href = 'in.css?v=1'; document.head.append(c);
+    const s = document.createElement('script'); s.src = 'in.js?v=1'; document.body.append(s);
+  }
 
   // ---------- Bắt đầu ----------
   render();

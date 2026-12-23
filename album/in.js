@@ -1,0 +1,122 @@
+'use strict';
+// TRẠM IN trong trang album. Chỉ chạy khi mở bằng link nhân viên (#in = thư mục lệnh in trên Drive).
+// App booth đặt từng lệnh in thành 1 tệp ảnh đã ghép sẵn, tên: in~<giờ ms>~<số bản>~<p|l|s>~<nhãn>.jpg
+// Laptop này đọc thư mục đó rồi in ra máy in mặc định. Chrome mở với --kiosk-printing thì in luôn, không hỏi.
+(() => {
+  const A = window.ALBUM_BRIDGE; if (!A) return;
+  const DIR = A.dir, KEY = A.CFG.key, API = A.API, LS = 'in:' + DIR;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  // done: { mã lệnh: 'run' | 'ok' | 'skip' | 'old' | 'unsure' }. Lệnh có sẵn từ trước khi mở trạm lần đầu = 'old', không tự in.
+  let st = { auto: true, page: 'p', done: {}, known: false }, first = true;
+  const read = () => { try { st = { ...st, ...JSON.parse(localStorage.getItem(LS) || '{}') }; } catch { } };
+  const save = () => { if (main) try { localStorage.setItem(LS, JSON.stringify(st)); } catch { } };
+  read();
+  let jobs = [], queue = [], busy = false, err = '', asks = false, main = false, other = false;
+  const STALE = 3 * 3600e3;
+
+  const dock = document.createElement('div'); dock.className = 'in-dock'; document.body.append(dock);
+  dock.innerHTML = '<div class="in-st"><b id="inT">Trạm in</b><span id="inS">Đang kết nối…</span></div><button id="inAuto"></button><button id="inOpen">Hàng đợi</button>';
+  const pan = document.createElement('aside'); pan.className = 'in-pan'; pan.hidden = true; document.body.append(pan);
+  pan.innerHTML = `<header><h3>Hàng đợi in</h3><button id="inX">Đóng</button></header><p class="in-tip" id="inTip"></p>
+    <div class="in-opt"><label>Chiều giấy <select id="inPage"><option value="p">Dọc 4×6 (tự xoay ảnh ngang)</option><option value="l">Ngang 6×4 (tự xoay ảnh dọc)</option><option value="auto">Theo ảnh</option></select></label><button id="inTest">In thử</button></div><div class="in-list" id="inList"></div>`;
+  document.body.classList.add('in-mode');
+  const $ = id => document.getElementById(id);
+
+  // ---------- Đọc lệnh in ----------
+  const NAME = /^in~(\d{13})~(\d{1,2})~([pls])~(.*)\.jpg$/;
+  async function poll() {
+    try {
+      const u = new URL(API + '/files'); u.searchParams.set('q', `'${DIR}' in parents and trashed = false`); u.searchParams.set('fields', 'files(id,name,size)'); u.searchParams.set('orderBy', 'createdTime desc'); u.searchParams.set('pageSize', '200'); u.searchParams.set('key', KEY);
+      const r = await fetch(u, { cache: 'no-store', signal: AbortSignal.timeout(15000) }); if (!r.ok) throw Error('http ' + r.status);
+      const l = ((await r.json()).files || []).map(f => { const m = NAME.exec(f.name); return m && +f.size > 0 ? { id: f.id, at: +m[1], n: Math.max(1, Math.min(30, +m[2])), kind: m[3], label: m[4] } : null; }).filter(Boolean).sort((a, b) => a.at - b.at);
+      jobs = l; err = '';
+      const ids = new Set(l.map(j => j.id)); let cut = false;
+      for (const k in st.done) if (!ids.has(k) && Object.keys(st.done).length > 500) { delete st.done[k]; cut = true; } if (cut) save();
+      if (main) {
+        // Lượt đọc đầu: bỏ qua lệnh cũ. Lệnh tới khi trang đang mở thì luôn in, dù đồng hồ laptop sai giờ.
+        if (first) { for (const j of l) if (!st.done[j.id] && (!st.known || Date.now() - j.at > STALE)) st.done[j.id] = 'old'; st.known = true; first = false; save(); }
+        if (st.auto) for (const j of l) if (!st.done[j.id] && !queue.some(q => q.key === j.id)) queue.push({ key: j.id, id: j.id, n: j.n });
+      }
+    } catch { err = navigator.onLine === false ? 'Mất mạng, đang chờ kết nối lại' : 'Chưa đọc được lệnh in, đang thử lại'; }
+    paint(); run();
+  }
+
+  // ---------- In ----------
+  async function bytes(id) {
+    for (const u of [`${API}/files/${id}?alt=media&key=${KEY}`, `https://drive.usercontent.google.com/download?id=${id}&export=download`]) {
+      try { const r = await fetch(u, { signal: AbortSignal.timeout(60000) }); if (r.ok) { const b = await r.blob(); if (b.size > 1000) return b; } } catch { }
+    }
+    throw Error('Chưa tải được ảnh');
+  }
+  // Xoay ảnh cho đúng chiều giấy; ảnh khác tỉ lệ thì chừa viền trắng chứ không cắt
+  async function sheet(blob) {
+    const url = URL.createObjectURL(blob), im = new Image(); im.src = url; await im.decode();
+    const land = im.naturalWidth > im.naturalHeight, want = st.page === 'auto' ? land : st.page === 'l';
+    if (land === want) return { url, land: want };
+    const c = document.createElement('canvas'); c.width = im.naturalHeight; c.height = im.naturalWidth; const g = c.getContext('2d'); g.translate(c.width, 0); g.rotate(Math.PI / 2); g.drawImage(im, 0, 0);
+    URL.revokeObjectURL(url); const b = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.97)); return { url: URL.createObjectURL(b), land: want };
+  }
+  async function print(blob, n) {
+    const s = await sheet(blob), W = s.land ? 6 : 4, H = s.land ? 4 : 6;
+    const f = document.createElement('iframe'); f.className = 'in-frame'; f.style.cssText = 'position:fixed;left:-9999px;top:0;width:600px;height:900px;border:0'; document.body.append(f);
+    const d = f.contentDocument; d.open();
+    d.write(`<!DOCTYPE html><html><head><title>DAT.NT in anh</title><style>@page{size:${W}in ${H}in;margin:0}html,body{margin:0;padding:0;background:#fff}div{width:${W}in;height:${H - 0.01}in;overflow:hidden;break-after:page;break-inside:avoid}div:last-child{break-after:auto}img{display:block;width:100%;height:100%;object-fit:contain}</style></head><body>${`<div><img src="${s.url}"></div>`.repeat(n)}</body></html>`); d.close();
+    await Promise.all([...d.images].map(i => i.decode())); await new Promise(r => setTimeout(r, 150));
+    const t = Date.now(); if (A.TEST_PRINT) await A.TEST_PRINT(f, n); else await new Promise(ok => { const end = () => { clearTimeout(x); ok(); }, x = setTimeout(end, 120000); f.contentWindow.addEventListener('afterprint', end, { once: true }); f.contentWindow.focus(); f.contentWindow.print(); });
+    asks = !A.TEST_PRINT && Date.now() - t > 6000; // hộp in mở ra chờ bấm = Chrome chưa ở chế độ tự in
+    setTimeout(() => { URL.revokeObjectURL(s.url); f.remove(); }, 60000);
+  }
+  async function run() {
+    if (busy) return; busy = true;
+    while (queue.length) {
+      const q = queue[0]; let done = false;
+      try {
+        paint(q.key); const b = q.blob || await bytes(q.id);
+        if (q.key) { st.done[q.key] = 'run'; save(); }
+        await print(b, q.n); done = true; if (q.key) { st.done[q.key] = 'ok'; save(); }
+      } catch (e) { if (q.key && st.done[q.key] === 'run') { st.done[q.key] = 'unsure'; save(); done = true; } else { q.tries = (q.tries || 0) + 1; err = e.message + ', đang thử lại'; if (!q.key && q.tries > 2) { done = true; A.toast(e.message); } } }
+      queue.shift(); if (!done) { queue.push(q); break; } // lỗi tải: để lượt sau thử lại
+      await new Promise(r => setTimeout(r, 400));
+    }
+    busy = false; paint();
+  }
+  const add = q => { if (!main) { A.toast('Trạm in đang mở ở tab khác'); return false; } queue.push(q); run(); return true; };
+
+  // ---------- Giao diện ----------
+  const state = j => queue[0]?.key === j.id && busy ? ['run', 'Đang in'] : queue.some(q => q.key === j.id) ? ['run', 'Sắp in'] : { ok: ['ok', 'Đã gửi ra máy in'], skip: ['', 'Đã bỏ qua'], old: ['', 'Lệnh cũ, chưa tự in'], unsure: ['bad', 'Chưa rõ đã in chưa, xem lại khay giấy'] }[st.done[j.id]] || ['bad', 'Chờ in'];
+  let sig = '';
+  function paint() {
+    const wait = jobs.filter(j => !st.done[j.id]).length;
+    dock.classList.toggle('bad', !!err || other); $('inAuto').textContent = st.auto ? 'Tự in: Bật' : 'Tự in: Tắt'; $('inAuto').className = st.auto ? 'on' : '';
+    $('inS').textContent = other ? 'Đã có tab khác đang in' : err || (busy && queue.length ? `Đang in, còn ${queue.length} lệnh` : wait ? `${wait} lệnh chờ in` : 'Sẵn sàng, đang chờ ảnh');
+    $('inTip').className = 'in-tip' + (asks || other ? ' warn' : '');
+    $('inTip').textContent = other ? 'Trạm in đang mở ở một tab hoặc cửa sổ khác trên máy này. Chỉ nên mở một nơi để không bị in trùng.' : asks ? 'Chrome đang hỏi trước mỗi lần in. Muốn tự in, hãy đóng Chrome rồi mở bằng file hoặc lệnh mà app booth tạo sẵn.' : 'Ảnh được in ra máy in mặc định của laptop này. Chọn khổ giấy 4×6 và không viền trong cài đặt máy in trước.';
+    $('inPage').value = st.page; if (pan.hidden) return;
+    const h = [...jobs].reverse().map(j => { const [c, t] = state(j), act = c === 'run'; return `<div class="in-job"><img alt="" loading="lazy" src="${A.thumb(j, 200)}"><div><b>${new Date(j.at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}, ${j.n} bản${j.kind === 's' ? ', dải 2×6' : ''}</b><span class="${c}">${t}</span></div><div class="in-act"><button data-p="${esc(j.id)}" class="${st.done[j.id] ? '' : 'pri'}"${act ? ' disabled' : ''}>${st.done[j.id] === 'ok' ? 'In lại' : 'In'}</button>${st.done[j.id] || act ? '' : `<button data-s="${esc(j.id)}">Bỏ qua</button>`}</div></div>`; }).join('') || '<div class="in-none">Chưa có lệnh in nào.<br>Bấm In trên app booth, ảnh sẽ hiện ở đây.</div>';
+    if (h !== sig) { sig = h; $('inList').innerHTML = h; }
+  }
+  $('inList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const j = jobs.find(x => x.id === (b.dataset.p || b.dataset.s)); if (!j) return; if (b.dataset.s) { st.done[j.id] = 'skip'; save(); paint(); } else if (!queue.some(q => q.key === j.id)) add({ key: j.id, id: j.id, n: j.n }); };
+  $('inOpen').onclick = () => { pan.hidden = false; sig = ''; paint(); }; $('inX').onclick = () => { pan.hidden = true; };
+  $('inAuto').onclick = () => { st.auto = !st.auto; save(); paint(); if (st.auto) poll(); };
+  $('inPage').onchange = () => { st.page = $('inPage').value; save(); };
+  $('inTest').onclick = async () => {
+    const c = document.createElement('canvas'); c.width = 1200; c.height = 1800; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1200, 1800); g.strokeStyle = '#138DBA'; g.lineWidth = 12; g.strokeRect(40, 40, 1120, 1720); g.fillStyle = '#15354B'; g.textAlign = 'center'; g.font = '700 90px sans-serif'; g.fillText('IN THỬ 4×6', 600, 420); g.font = '44px sans-serif'; g.fillText('Khung xanh phải đủ bốn cạnh', 600, 520); g.fillText(new Date().toLocaleString('vi-VN'), 600, 600);
+    ['#D9434A', '#22B07D', '#138DBA', '#F2C14E', '#777777', '#111111'].forEach((x, i) => { g.fillStyle = x; g.fillRect(150 + i * 150, 760, 150, 300); }); const k = g.createLinearGradient(150, 0, 1050, 0); k.addColorStop(0, '#000'); k.addColorStop(1, '#fff'); g.fillStyle = k; g.fillRect(150, 1100, 900, 160);
+    add({ blob: await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.95)), n: 1 });
+  };
+  // Nút In trong khung xem lớn: in bất kỳ ảnh nào của album
+  const lb = document.createElement('div'); lb.className = 'in-lb'; lb.innerHTML = '<button data-m aria-label="Bớt">−</button><i>1</i><button data-a aria-label="Thêm">+</button><button class="pri">In ảnh</button>'; $('lbDown').parentElement.prepend(lb);
+  let n = 1; lb.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.classList.contains('pri')) { const f = A.current(); if (!f) return; if (add({ id: f.id, n })) A.toast(`Đang in ${n} bản`); n = 1; } else n = Math.max(1, Math.min(10, n + ('a' in b.dataset ? 1 : -1))); lb.querySelector('i').textContent = n; };
+  A.onShow = f => { lb.hidden = /^video\//.test(f.mimeType); lb.style.display = lb.hidden ? 'none' : ''; n = 1; lb.querySelector('i').textContent = 1; };
+
+  // Chỉ một tab được tự in; giữ màn hình laptop không ngủ
+  const start = () => {
+    main = true; other = false; read();
+    for (const k in st.done) if (st.done[k] === 'run') st.done[k] = 'unsure';   // trang bị tắt giữa lúc in: không biết đã ra giấy chưa nên không tự in lại
+    save(); poll();
+  };
+  if (navigator.locks) { navigator.locks.request('in-' + DIR, { ifAvailable: true }, l => { if (!l) { other = true; paint(); navigator.locks.request('in-' + DIR, () => { start(); return new Promise(() => { }); }); return; } start(); return new Promise(() => { }); }); } else start();
+  const awake = () => navigator.wakeLock?.request('screen').catch(() => { }); awake(); document.addEventListener('visibilitychange', () => { if (!document.hidden) awake(); });
+  (function loop() { setTimeout(async () => { await poll(); loop(); }, A.TEST_PRINT ? 700 : 4000); })();
+  window.__in = { get st() { return st; }, get jobs() { return jobs; }, get queue() { return queue; } };
+})();
