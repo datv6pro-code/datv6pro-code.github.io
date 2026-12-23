@@ -26,9 +26,10 @@
   const NAME = /^in~(\d{13})~(\d{1,2})~([pls])~(.*)\.jpg$/;
   async function poll() {
     try {
-      const u = new URL(API + '/files'); u.searchParams.set('q', `'${DIR}' in parents and trashed = false`); u.searchParams.set('fields', 'files(id,name,size)'); u.searchParams.set('orderBy', 'createdTime desc'); u.searchParams.set('pageSize', '200'); u.searchParams.set('key', KEY);
+      const u = new URL(API + '/files'); u.searchParams.set('q', `'${DIR}' in parents and trashed = false`); u.searchParams.set('fields', 'files(id,name,size,description)'); u.searchParams.set('orderBy', 'createdTime desc'); u.searchParams.set('pageSize', '200'); u.searchParams.set('key', KEY);
       const r = await fetch(u, { cache: 'no-store', signal: AbortSignal.timeout(15000) }); if (!r.ok) throw Error('http ' + r.status);
-      const l = ((await r.json()).files || []).map(f => { const m = NAME.exec(f.name); return m && +f.size > 0 ? { id: f.id, at: +m[1], n: Math.max(1, Math.min(30, +m[2])), kind: m[3], label: m[4] } : null; }).filter(Boolean).sort((a, b) => a.at - b.at);
+      const raw = (await r.json()).files || []; if (main) report(raw);
+      const l = raw.map(f => { const m = NAME.exec(f.name); return m && +f.size > 0 ? { id: f.id, at: +m[1], n: Math.max(1, Math.min(30, +m[2])), kind: m[3], label: m[4] } : null; }).filter(Boolean).sort((a, b) => a.at - b.at);
       jobs = l; err = '';
       const ids = new Set(l.map(j => j.id)); let cut = false;
       for (const k in st.done) if (!ids.has(k) && Object.keys(st.done).length > 500) { delete st.done[k]; cut = true; } if (cut) save();
@@ -40,6 +41,14 @@
     } catch { err = navigator.onLine === false ? 'Mất mạng, đang chờ kết nối lại' : 'Chưa đọc được lệnh in, đang thử lại'; }
     paint(); run();
   }
+
+  // Báo ngược về booth: mỗi lệnh in và mỗi tệp "nhịp" kèm một phiếu ghi dùng một lần (đường dẫn tải lên của Drive)
+  const told = {}, UP = A.TEST_PRINT ? location.origin + '/upload/' : 'https://www.googleapis.com/upload/drive/v3/files?';
+  async function tell(u) {
+    if (!u || !u.startsWith(UP) || told[u] === true || told[u] >= 5) return; const n = told[u] || 0; told[u] = true;
+    try { const r = await fetch(u, { method: 'PUT', body: 'ok', headers: { 'Content-Type': 'text/plain' }, signal: AbortSignal.timeout(15000) }); if (!r.ok) throw 0; } catch { told[u] = n + 1; }
+  }
+  function report(raw) { for (const f of raw) if (f.description && (/^nhip~/.test(f.name) || (/^in~/.test(f.name) && st.done[f.id] === 'ok' && first === false))) tell(f.description); }
 
   // ---------- In ----------
   async function bytes(id) {

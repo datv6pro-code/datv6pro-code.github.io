@@ -487,7 +487,7 @@
   if (IN) {
     window.ALBUM_BRIDGE = { dir: IN, API: TEST?.api || API, CFG, toast, thumb, current: () => L[idx], TEST_PRINT: TEST?.print };
     const c = document.createElement('link'); c.rel = 'stylesheet'; c.href = 'in.css?v=1'; document.head.append(c);
-    const s = document.createElement('script'); s.src = 'in.js?v=1'; document.body.append(s);
+    const s = document.createElement('script'); s.src = 'in.js?v=2'; document.body.append(s);
   }
 
   // ---------- Bắt đầu ----------
