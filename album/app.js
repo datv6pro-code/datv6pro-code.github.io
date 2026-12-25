@@ -85,7 +85,9 @@
   // Thả tim chọn ảnh (album của thợ chụp): nhớ trên điện thoại khách, gửi danh sách tên ảnh cho thợ
   const HEART = P.r === '1' || P.h === '1';
   const FAV = { ids: new Set((() => { try { return JSON.parse(localStorage.getItem('fav:' + folder) || '[]'); } catch { return []; } })()), only: false };
-  const list = () => kind === 'video' ? vids : FAV.only ? imgs.filter(f => FAV.ids.has(f.id)) : FACE.on ? imgs.filter(f => FACE.hits.has(f.id)) : imgs;
+  let PICK = null;   // trạm in: chỉ hiện ảnh đã in / chưa in
+  const list = () => kind === 'video' || !PICK ? list0() : list0().filter(PICK);
+  const list0 = () => kind === 'video' ? vids : FAV.only ? imgs.filter(f => FAV.ids.has(f.id)) : FACE.on ? imgs.filter(f => FACE.hits.has(f.id)) : imgs;
   function imgTile(f, fresh) {
     const el = document.createElement('a');
     el.className = 'tile'; el.href = '#p=' + f.id; el.dataset.id = f.id; el.style.aspectRatio = ratio(f);
@@ -122,6 +124,7 @@
     $('state').innerHTML = L.length ? '' : none
       ? '<div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.6"/><path d="m4 17 5-5 4 4 2.5-2.5L20 17"/></svg></div><h3>Album đang chờ những khoảnh khắc đầu tiên</h3>Ảnh sẽ tự xuất hiện ngay khi được chụp — giữ trang này mở nhé.'
       : kind === 'video' ? '<h3>Chưa có video</h3>Video từ booth sẽ hiện ở đây.' : '<h3>Chưa có ảnh</h3>Ảnh từ booth sẽ hiện ở đây.';
+    if (PICK && !L.length && kind === 'image' && imgs.length) $('state').innerHTML = '<h3>Không có ảnh nào ở mục này</h3>Bấm “Tất cả” để xem lại toàn bộ ảnh.';
     counts();
   }
   function counts() {
@@ -162,7 +165,7 @@
         if (fresh.length) {
           fresh.forEach(f => seen.add(f.id));
           imgs = nImgs; vids = nVids;
-          const mine = fresh.filter(f => isVideo(f) === (kind === 'video'));
+          const mine = fresh.filter(f => isVideo(f) === (kind === 'video') && (isVideo(f) || !PICK || PICK(f)));
           if (FACE.on) { faceScan(); counts(); hero(); return; }
           if (mine.length && $('lb').hidden) {
             const g = kind === 'image' ? $('grid') : $('vgrid'), L = list();
@@ -485,9 +488,9 @@
 
   // ---------- Trạm in (chỉ khi mở bằng link nhân viên) ----------
   if (IN) {
-    window.ALBUM_BRIDGE = { dir: IN, API: TEST?.api || API, CFG, toast, thumb, current: () => L[idx], TEST_PRINT: TEST?.print };
-    const c = document.createElement('link'); c.rel = 'stylesheet'; c.href = 'in.css?v=1'; document.head.append(c);
-    const s = document.createElement('script'); s.src = 'in.js?v=2'; document.body.append(s);
+    window.ALBUM_BRIDGE = { dir: IN, API: TEST?.api || API, CFG, toast, thumb, current: () => $('lb').hidden ? null : L[idx], imgs: () => imgs, pick: fn => { PICK = fn; render(); }, TEST_PRINT: TEST?.print };
+    const c = document.createElement('link'); c.rel = 'stylesheet'; c.href = 'in.css?v=2'; document.head.append(c);
+    const s = document.createElement('script'); s.src = 'in.js?v=3'; document.body.append(s);
   }
 
   // ---------- Bắt đầu ----------
