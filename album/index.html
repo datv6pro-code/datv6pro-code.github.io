@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://lh3.googleusercontent.com" crossorigin>
 <link rel="preconnect" href="https://www.googleapis.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500&display=swap&subset=vietnamese" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
   <!-- Thanh trên (hiện khi cuộn xuống) -->
@@ -73,6 +73,7 @@
   <div class="lb" id="lb" hidden aria-modal="true" role="dialog">
     <div class="lb-top">
       <span class="lb-count" id="lbCount"></span>
+      <div class="lb-zoom" id="lbZoom"><button id="lbZOut" aria-label="Thu nhỏ">−</button><button id="lbZPct" aria-label="Về vừa khung">100%</button><button id="lbZIn" aria-label="Phóng to">+</button></div>
       <button class="ic" id="lbClose" aria-label="Đóng"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
     <div class="lb-stage" id="lbStage">
@@ -143,6 +144,7 @@
 
 <script src="qrcode.js?v=3"></script>
 <script src="config.js?v=2"></script>
-<script src="app.js?v=13"></script>
+<script src="zoom.js?v=1"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

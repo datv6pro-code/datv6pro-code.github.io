@@ -213,10 +213,10 @@
     if (v) v.onerror = () => { const id = slide.dataset.id; slide.innerHTML = `<iframe src="https://drive.google.com/file/d/${id}/preview" allow="autoplay; fullscreen" allowfullscreen></iframe>`; };
   }
   function show(i) {
-    idx = i; const f = L[i];
+    Z.reset(); idx = i; const f = L[i];
     const t = $('lbTrack'); t.classList.remove('anim'); t.style.transform = 'translateX(-100%)';
     t.innerHTML = slideHtml(L[i - 1], false) + slideHtml(f, true) + slideHtml(L[i + 1], false);
-    wire(t.children[1]);
+    wire(t.children[1]); $('lbZoom').style.visibility = isVideo(f) ? 'hidden' : '';
     $('lbCount').textContent = `${i + 1} / ${L.length}`;
     $('lbDown').href = download(f); $('lbDownTxt').textContent = isVideo(f) ? 'Tải video' : 'Tải ảnh';
     $('lbFav').hidden = !HEART || isVideo(f); $('lbFav').classList.toggle('on', FAV.ids.has(f.id));
@@ -274,6 +274,19 @@
     else if (axis === 'y' && y > 110) closeLb();
     else snap();
   }, { passive: true });
+  // ---------- Phóng to / thu nhỏ (zoom.js) ----------
+  const Z = window.PhotoZoom(st, {
+    max: 6, target: () => { const s = $('lbTrack').children[1]; return s && s.querySelector('img') && !s.querySelector('video') ? s : null; },
+    size: (W, H) => window.PhotoZoom.fit([...$('lbTrack').children[1].querySelectorAll('img')].find(i => i.naturalWidth), W - 20, H),
+    pinch: () => { drag = false; snap(); }, change: k => { $('lbZPct').textContent = Math.round(k * 100) + '%'; if (k > 1.6) sharp(); },
+  });
+  // Phóng lớn thì tải thêm bản nét hơn, xong mới thay ảnh
+  function sharp() {
+    const f = L[idx], s = $('lbTrack').children[1], im = s?.querySelector('img:not(.lo):not(.hi)'); if (!f || !im || im.dataset.sharp) return; im.dataset.sharp = 1;
+    const big = new Image(); big.referrerPolicy = im.referrerPolicy; big.onload = () => { if (im.isConnected && big.naturalWidth > im.naturalWidth) { const w = im.clientWidth, h = im.clientHeight; im.style.width = w + 'px'; im.style.height = h + 'px'; im.src = big.src; } }; big.src = thumb(f, 3200);
+  }
+  $('lbZIn').onclick = () => Z.step(1); $('lbZOut').onclick = () => Z.step(-1); $('lbZPct').onclick = () => Z.reset(true);
+  addEventListener('keydown', e => { if ($('lb').hidden || e.metaKey || e.ctrlKey) return; if (e.key === '+' || e.key === '=') Z.step(1); else if (e.key === '-') Z.step(-1); else if (e.key === '0') Z.reset(true); });
   $('lbShare').onclick = async () => {
     const f = L[idx]; if (!f) return; const url = IN ? pubUrl(f.id) : location.href;
     if (canFiles) {
