@@ -503,7 +503,7 @@
   if (IN) {
     window.ALBUM_BRIDGE = { dir: IN, API: TEST?.api || API, CFG, toast, thumb, current: () => $('lb').hidden ? null : L[idx], imgs: () => imgs, pick: fn => { PICK = fn; render(); }, TEST_PRINT: TEST?.print };
     const c = document.createElement('link'); c.rel = 'stylesheet'; c.href = 'in.css?v=2'; document.head.append(c);
-    const s = document.createElement('script'); s.src = 'in.js?v=3'; document.body.append(s);
+    const s = document.createElement('script'); s.src = 'in.js?v=4'; document.body.append(s);
   }
 
   // ---------- Bắt đầu ----------

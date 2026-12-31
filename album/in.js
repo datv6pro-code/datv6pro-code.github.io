@@ -70,7 +70,7 @@
     const s = await sheet(blob), W = s.land ? 6 : 4, H = s.land ? 4 : 6;
     const f = document.createElement('iframe'); f.className = 'in-frame'; f.style.cssText = 'position:fixed;left:-9999px;top:0;width:600px;height:900px;border:0'; document.body.append(f);
     const d = f.contentDocument; d.open();
-    d.write(`<!DOCTYPE html><html><head><title>DAT.NT in anh</title><style>@page{size:${W}in ${H}in;margin:0}html,body{margin:0;padding:0;background:#fff}div{width:${W}in;height:${H - 0.01}in;overflow:hidden;break-after:page;break-inside:avoid}div:last-child{break-after:auto}img{display:block;width:100%;height:100%;object-fit:contain}</style></head><body>${`<div><img src="${s.url}"></div>`.repeat(n)}</body></html>`); d.close();
+    d.write(`<!DOCTYPE html><html><head><title>KEYMOMENT MEDIA in anh</title><style>@page{size:${W}in ${H}in;margin:0}html,body{margin:0;padding:0;background:#fff}div{width:${W}in;height:${H - 0.01}in;overflow:hidden;break-after:page;break-inside:avoid}div:last-child{break-after:auto}img{display:block;width:100%;height:100%;object-fit:contain}</style></head><body>${`<div><img src="${s.url}"></div>`.repeat(n)}</body></html>`); d.close();
     await Promise.all([...d.images].map(i => i.decode())); await new Promise(r => setTimeout(r, 150));
     const t = Date.now(); if (A.TEST_PRINT) await A.TEST_PRINT(f, n); else await new Promise(ok => { const end = () => { clearTimeout(x); ok(); }, x = setTimeout(end, 120000); f.contentWindow.addEventListener('afterprint', end, { once: true }); f.contentWindow.focus(); f.contentWindow.print(); });
     asks = !A.TEST_PRINT && Date.now() - t > 6000; // hộp in mở ra chờ bấm = Chrome chưa ở chế độ tự in
